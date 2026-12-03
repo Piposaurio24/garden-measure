@@ -14,3 +14,11 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 python -m pytest prototype/tests
 ```
+
+## Field tests
+Measure the garden's corners with a tape (see `prototype/field_test.py` for the CSV
+format), save them as a CSV in `data/field-tests/`, then run:
+```powershell
+python -m prototype.field_test data/field-tests/example-garden.csv
+```
+Compare each side length with the tape and log the results in `docs/accuracy-log.csv`.

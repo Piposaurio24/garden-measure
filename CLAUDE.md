@@ -19,6 +19,8 @@ The step-by-step build plan is in `docs/build-guide.md` (13 steps). Follow it in
 | `prototype/tests/` | Tests against hand-verified cases |
 | `data/sample-sites/` | Captured test gardens (JSON) |
 | `data/price-lists/` | Example price catalogs (CSV) |
+| `data/field-tests/` | Tape-measured gardens as CSV corner points, for `python -m prototype.field_test` |
+| `prototype/field_test.py` | Prints side lengths, slopes, perimeter and area from a field-test CSV |
 | `docs/accuracy-log.csv` | Field-test results: app measurement vs tape measure |
 | `app/` | Phone app (Stage 2) |
 
