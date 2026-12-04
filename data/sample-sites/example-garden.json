@@ -1,0 +1,41 @@
+{
+  "name": "Example garden",
+  "boundary": [
+    {"point": "A", "x_m": 0, "y_m": 0, "z_m": 1.00},
+    {"point": "B", "x_m": 10, "y_m": 0, "z_m": 0.90},
+    {"point": "C", "x_m": 10, "y_m": 4, "z_m": 0.98},
+    {"point": "D", "x_m": 4, "y_m": 4, "z_m": 1.04},
+    {"point": "E", "x_m": 4, "y_m": 10, "z_m": 1.16},
+    {"point": "F", "x_m": 0, "y_m": 10, "z_m": 1.20}
+  ],
+  "water_source": {
+    "x_m": 0, "y_m": 0,
+    "pressure_kpa": 300,
+    "bucket_litres": 10, "bucket_seconds": 30
+  },
+  "head": {
+    "name": "Pop-up spray 5 m",
+    "radius_m": 5, "full_circle_flow_lpm": 10, "required_kpa": 200
+  },
+  "areas": [
+    {"name": "Front lawn", "x_m": 0, "y_m": 0, "width_m": 10, "length_m": 4},
+    {"name": "Side lawn", "x_m": 0, "y_m": 5, "width_m": 4, "length_m": 5}
+  ],
+  "pipe": {"inner_diameter_mm": 20, "c": 140},
+  "materials": {
+    "head_code": "HEAD-SPRAY-5",
+    "valve_code": "VALVE-25",
+    "controller_code": "CTRL-6",
+    "pipe_code": "PIPE-PE-25",
+    "labour_code": "LABOUR-INSTALL"
+  },
+  "quote": {
+    "business_name": "Example Irrigation",
+    "customer_name": "Example Customer",
+    "site_address": "1 Example Street",
+    "quote_number": "Q-0001",
+    "issue_date": "2026-12-04",
+    "tax_percent": 21,
+    "notes": ["Includes trenching and backfill."]
+  }
+}

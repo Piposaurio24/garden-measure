@@ -22,3 +22,14 @@ format), save them as a CSV in `data/field-tests/`, then run:
 python -m prototype.field_test data/field-tests/example-garden.csv
 ```
 Compare each side length with the tape and log the results in `docs/accuracy-log.csv`.
+
+## Design and quote a garden
+Describe the garden in a site file (see `data/sample-sites/example-garden.json`;
+the format is documented in `prototype/site.py`), then run:
+```powershell
+python -m prototype.run_site data/sample-sites/example-garden.json --prices data/price-lists/example-prices.csv
+```
+It prints a summary with a pressure check per zone and writes `quote.pdf`, `plan.dxf`,
+`heads.csv` and `bom.csv` to `output/<site name>/`. Add `--semicolons` for CSVs that open
+directly in Excel set to Spanish. Exit code 2 means a zone failed its check: fix the
+design before sending the quote.

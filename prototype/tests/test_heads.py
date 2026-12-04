@@ -65,6 +65,17 @@ def test_layout_10_by_5_lawn():
     assert layout.precipitation_mm_per_h == pytest.approx(24)
 
 
+def test_layout_with_origin_is_shifted():
+    # Same 10 x 5 lawn with its corner at (2, 3): every head moves by (2, 3),
+    # arcs and flows unchanged
+    layout = layout_rectangle(width_m=10, length_m=5, head=HEAD, origin_m=(2, 3))
+    assert [(h.x_m, h.y_m) for h in layout.heads] == [
+        (2, 3), (7, 3), (12, 3),
+        (2, 8), (7, 8), (12, 8),
+    ]  # fmt: skip
+    assert [h.arc_deg for h in layout.heads] == [90, 180, 90, 90, 180, 90]
+
+
 def test_layout_10_by_10_has_one_full_circle():
     # 3 x 3 grid: 4 corners (90), 4 edges (180), 1 middle (360)
     # Flow 4 * 2.5 + 4 * 5 + 1 * 10 = 40 L/min

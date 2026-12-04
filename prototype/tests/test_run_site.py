@@ -1,0 +1,184 @@
+"""End-to-end check of prototype.run_site on data/sample-sites/example-garden.json,
+worked by hand step by step.
+
+Ground: corner heights lie exactly on z = 1.0 - 0.01 x + 0.02 y, e.g.
+    C (10, 4): 1.0 - 0.10 + 0.08 = 0.98.  Slope sqrt(0.01² + 0.02²) = 2.236 %.
+Garden (L shape A-F): 10 x 4 + 4 x 6 = 64 m²; perimeter 10+4+6+6+4+10 = 40 m.
+Supply: 10 L in 30 s = 20 L/min, at 300 kPa from (0, 0); source height 1.00 m.
+
+Front lawn 10 x 4 at (0, 0), radius-5 m heads (10 L/min full circle):
+    columns ceil(10/5)+1 = 3 at 5 m; rows ceil(4/5)+1 = 2 at 4 m
+    6 heads: 4 corners x 2.5 + 2 edges x 5 = 20 L/min -> fits one zone
+Side lawn 4 x 5 at (0, 5):
+    columns ceil(4/5)+1 = 2 at 4 m; rows ceil(5/5)+1 = 2 at 5 m
+    4 corner heads x 2.5 = 10 L/min -> one zone
+10 heads, 2 zones; watered area 40 + 20 = 60 m².
+
+Pipe (spanning tree + supply from (0, 0)):
+    zone 1: 3 uprights of 4 m + 2 links of 5 m = 22 m; supply 0 (tap on a head)
+    zone 2: 2 sides of 4 m + 1 of 5 m = 13 m; supply to (0, 5) = 5 m -> 18 m
+    total 40 m (35 between heads + 5 supply); + 10 % = 44 m
+Rise to each zone's highest head (height from the plane, minus 1.00 m):
+    zone 1: (0, 4) at 1.08 -> 0.08 m;   zone 2: (0, 10) at 1.20 -> 0.20 m
+Pressure check, 20 mm bore, C = 140, Hazen-Williams
+    h_f = 10.67 L Q^1.852 / (C^1.852 d^4.8704):
+    zone 1: Q = 20/60000 = 3.333e-4 m³/s, Q^1.852 = 3.634e-7,
+            C^1.852 = 9432.6, d^4.8704 = 0.02^4.8704 = 5.313e-9
+            h_f = 10.67 x 22 x 3.634e-7 / (9432.6 x 5.313e-9) = 1.702 m
+            end = 300 - (1.702 + 0.08) x 9.80665 = 282.52 kPa (needs 200: OK)
+            speed = 3.333e-4 / (pi x 0.01²) = 1.061 m/s (limit 1.5: OK)
+    zone 2: half the flow over 18 m instead of 22:
+            h_f = 1.702 x 18/22 x 0.5^1.852 (= 0.2770) = 0.3858 m
+            end = 300 - (0.3858 + 0.20) x 9.80665 = 294.26 kPa; speed 0.531 m/s
+Quote with the example price list:
+    heads 10 x 8.50 = 85.00; valves 2 x 32.00 = 64.00; controller 120.00;
+    pipe 44 x 1.35 = 59.40; labour 60 x 2.75 = 165.00
+    subtotal 493.40; tax 21 % = 103.614 -> 103.61; total 597.01
+"""
+
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import ezdxf
+import pytest
+
+from prototype.quote.price_list import read_price_list
+from prototype.run_site import build_summary, design_site, main
+from prototype.site import read_site
+
+ROOT = Path(__file__).parents[2]
+SITE_FILE = ROOT / "data" / "sample-sites" / "example-garden.json"
+PRICES_FILE = ROOT / "data" / "price-lists" / "example-prices.csv"
+
+
+@pytest.fixture(scope="module")
+def design():
+    return design_site(read_site(SITE_FILE), read_price_list(PRICES_FILE))
+
+
+def test_garden_and_ground(design):
+    assert design.garden_area_m2 == pytest.approx(64)
+    assert design.garden_perimeter_m == pytest.approx(40)
+    assert design.plane.slope_percent == pytest.approx(2.236, abs=0.001)
+    assert design.plane.max_residual_m == pytest.approx(0, abs=1e-9)
+
+
+def test_heads_and_zones(design):
+    assert design.supply_flow_lpm == pytest.approx(20)
+    assert design.watered_area_m2 == pytest.approx(60)
+    assert design.head_count == 10
+    assert [z.area_name for z in design.zones] == ["Front lawn", "Side lawn"]
+    assert [len(z.zone.heads) for z in design.zones] == [6, 4]
+    assert [z.zone.flow_lpm for z in design.zones] == pytest.approx([20, 10])
+
+
+def test_pipe(design):
+    assert [z.pipe.lateral_m for z in design.zones] == pytest.approx([22, 13])
+    assert [z.pipe.supply_m for z in design.zones] == pytest.approx([0, 5])
+    assert design.pipe.total_m == pytest.approx(40)
+
+
+def test_pressure_check(design):
+    assert [z.rise_m for z in design.zones] == pytest.approx([0.08, 0.20])
+    zone1, zone2 = (z.check for z in design.zones)
+    assert zone1.friction_loss_m == pytest.approx(1.702, abs=0.001)
+    assert zone1.end_pressure_kpa == pytest.approx(282.52, abs=0.01)
+    assert zone1.velocity_m_per_s == pytest.approx(1.061, abs=0.001)
+    assert zone2.friction_loss_m == pytest.approx(0.3858, abs=0.0001)
+    assert zone2.end_pressure_kpa == pytest.approx(294.26, abs=0.01)
+    assert design.all_zones_ok
+
+
+def test_quote(design):
+    quantities = {line.item.code: line.quantity for line in design.bom.lines}
+    assert quantities == {
+        "HEAD-SPRAY-5": 10,
+        "VALVE-25": 2,
+        "CTRL-6": 1,
+        "PIPE-PE-25": 44,
+        "LABOUR-INSTALL": 60,
+    }
+    assert design.totals.subtotal == Decimal("493.40")
+    assert design.totals.tax == Decimal("103.61")
+    assert design.totals.total == Decimal("597.01")
+
+
+def test_summary(design):
+    summary = build_summary(design)
+    assert "Garden: 64.00 m², perimeter 40.00 m" in summary
+    assert "Ground: slope 2.24 %" in summary
+    assert "10 heads, 2 zones" in summary
+    assert "40.0 m (35.0 m between heads, 5.0 m supply); 44 m with waste" in summary
+    assert "Quote total: $ 597.01" in summary
+    assert "WARNING" not in summary
+
+
+def test_main_writes_every_file(tmp_path, capsys):
+    out = tmp_path / "out"
+    code = main([str(SITE_FILE), "--prices", str(PRICES_FILE), "--out", str(out)])
+    assert code == 0
+    for name in ("quote.pdf", "plan.dxf", "heads.csv", "bom.csv"):
+        assert (out / name).stat().st_size > 0, name
+    assert (out / "quote.pdf").read_bytes().startswith(b"%PDF-")
+    heads = (
+        ezdxf.readfile(out / "plan.dxf").modelspace().query('CIRCLE[layer=="HEADS"]')
+    )
+    assert len(heads) == 10
+    assert "Quote total: $ 597.01" in capsys.readouterr().out
+
+
+def test_main_semicolons(tmp_path):
+    out = tmp_path / "out"
+    main(
+        [
+            str(SITE_FILE),
+            "--prices",
+            str(PRICES_FILE),
+            "--out",
+            str(out),
+            "--semicolons",
+        ]
+    )
+    bom = (out / "bom.csv").read_text(encoding="utf-8-sig")
+    assert ";Total;;;;597,01" in bom
+
+
+def test_failing_zone_warns_and_exits_2(tmp_path, capsys):
+    # Same site with a 10 mm bore: zone 1 speed 1.061 x (20/10)² = 4.24 m/s > 1.5
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    data["pipe"]["inner_diameter_mm"] = 10
+    site_file = tmp_path / "narrow.json"
+    site_file.write_text(json.dumps(data), encoding="utf-8")
+    code = main(
+        [str(site_file), "--prices", str(PRICES_FILE), "--out", str(tmp_path / "o")]
+    )
+    output = capsys.readouterr().out
+    assert code == 2
+    assert "TOO FAST" in output
+    assert "WARNING: zone(s) 1" in output
+    assert (tmp_path / "o" / "quote.pdf").exists()  # still written, but flagged
+
+
+def test_unknown_price_code_is_a_clean_error(tmp_path, capsys):
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    data["materials"]["valve_code"] = "NO-SUCH-VALVE"
+    site_file = tmp_path / "bad.json"
+    site_file.write_text(json.dumps(data), encoding="utf-8")
+    code = main(
+        [str(site_file), "--prices", str(PRICES_FILE), "--out", str(tmp_path / "o")]
+    )
+    assert code == 1
+    assert "NO-SUCH-VALVE" in capsys.readouterr().err
+
+
+def test_without_heights_assumes_level_ground(tmp_path, capsys):
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    for corner in data["boundary"]:
+        del corner["z_m"]
+    site_file = tmp_path / "flat.json"
+    site_file.write_text(json.dumps(data), encoding="utf-8")
+    design = design_site(read_site(site_file), read_price_list(PRICES_FILE))
+    assert design.plane is None
+    assert [z.rise_m for z in design.zones] == [0, 0]
+    assert "assumes level ground" in build_summary(design)

@@ -9,6 +9,8 @@ to its arc, so quarter, half and full circles all water at the same rate.
 from dataclasses import dataclass
 from math import ceil
 
+from prototype.geometry.measure import Point2D
+
 
 @dataclass(frozen=True)
 class HeadType:
@@ -79,10 +81,13 @@ def run_time_minutes(depth_mm: float, precipitation_mm_per_h: float) -> float:
     return depth_mm / precipitation_mm_per_h * 60
 
 
-def layout_rectangle(width_m: float, length_m: float, head: HeadType) -> Layout:
+def layout_rectangle(
+    width_m: float, length_m: float, head: HeadType, origin_m: Point2D = (0, 0)
+) -> Layout:
     """Place heads on a square-ish grid covering a rectangle, head to head.
 
-    The rectangle runs from (0, 0) to (width_m, length_m). Heads go on every
+    The rectangle runs from origin_m to origin_m + (width_m, length_m), with
+    sides along the x and y axes. Heads go on every
     corner and edge, with spacing no more than the throw radius so each head
     reaches its neighbours. Corners get 90 deg arcs, edges 180, inside 360.
     """
@@ -103,8 +108,8 @@ def layout_rectangle(width_m: float, length_m: float, head: HeadType) -> Layout:
             arc = {2: 90, 1: 180, 0: 360}[edges_touched]
             heads.append(
                 PlacedHead(
-                    x_m=i * spacing,
-                    y_m=j * row_spacing,
+                    x_m=origin_m[0] + i * spacing,
+                    y_m=origin_m[1] + j * row_spacing,
                     arc_deg=arc,
                     flow_lpm=head.flow_lpm(arc),
                     required_kpa=head.required_kpa,
