@@ -164,19 +164,21 @@ def quote_rows(
     ]
 
 
+def total_labels(totals: QuoteTotals, language: str = "en") -> tuple[str, str, str]:
+    """Labels for the subtotal, tax and total lines, e.g. "IVA (21 %)" in Spanish."""
+    labels = _labels(language)
+    percent = format_percent(totals.tax_percent, language)
+    return labels.subtotal, labels.tax.format(percent=percent), labels.total
+
+
 def total_rows(
     totals: QuoteTotals, currency: str, language: str = "en"
 ) -> list[tuple[str, str]]:
     """Subtotal, tax and total as (label, amount) text."""
-    labels = _labels(language)
-    percent = format_percent(totals.tax_percent, language)
+    amounts = (totals.subtotal, totals.tax, totals.total)
     return [
-        (labels.subtotal, format_money(totals.subtotal, currency, language)),
-        (
-            labels.tax.format(percent=percent),
-            format_money(totals.tax, currency, language),
-        ),
-        (labels.total, format_money(totals.total, currency, language)),
+        (label, format_money(amount, currency, language))
+        for label, amount in zip(total_labels(totals, language), amounts, strict=True)
     ]
 
 

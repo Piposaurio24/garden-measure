@@ -2,7 +2,9 @@
 
 With delimiter "," numbers use a decimal point (1234.50). With ";" they use a
 decimal comma (1234,50), which Excel in Spanish and many other locales opens
-straight into columns. Files are UTF-8 with a byte-order mark, so Excel shows
+straight into columns. The subtotal, tax and total rows at the end of the bill
+of materials are labelled in the quote's language ("Subtotal", "IVA (21 %)",
+"Total" in Spanish); column names and item rows stay as they are. Files are UTF-8 with a byte-order mark, so Excel shows
 accents and ² correctly. Numbers have no thousands separators.
 
 Takes results from irrigation (zones) and quote (bill of materials, totals);
@@ -16,7 +18,7 @@ from pathlib import Path
 
 from prototype.irrigation.zones import Zone
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
-from prototype.quote.pdf_quote import format_percent
+from prototype.quote.pdf_quote import total_labels
 
 HEAD_COLUMNS = ("zone", "head", "x_m", "y_m", "arc_deg", "flow_lpm", "required_kpa")
 BOM_COLUMNS = ("code", "description", "quantity", "unit", "unit_price", "total")
@@ -54,9 +56,13 @@ def head_rows(zones: Sequence[Zone], delimiter: str = ",") -> list[list[str]]:
 
 
 def bom_rows(
-    bom: BillOfMaterials, totals: QuoteTotals, delimiter: str = ","
+    bom: BillOfMaterials,
+    totals: QuoteTotals,
+    delimiter: str = ",",
+    language: str = "en",
 ) -> list[list[str]]:
-    """Item rows in BOM_COLUMNS order, then subtotal, tax and total rows."""
+    """Item rows in BOM_COLUMNS order, then subtotal, tax and total rows,
+    labelled in language ("en" or "es")."""
 
     def money(value: Decimal) -> str:
         return format_number(value, 2, delimiter)
@@ -76,18 +82,9 @@ def bom_rows(
                 money(line.total),
             ]
         )
-    rows += [
-        ["", "Subtotal", "", "", "", money(totals.subtotal)],
-        [
-            "",
-            f"Tax ({format_percent(totals.tax_percent)})",
-            "",
-            "",
-            "",
-            money(totals.tax),
-        ],
-        ["", "Total", "", "", "", money(totals.total)],
-    ]
+    amounts = (totals.subtotal, totals.tax, totals.total)
+    for label, amount in zip(total_labels(totals, language), amounts, strict=True):
+        rows.append(["", label, "", "", "", money(amount)])
     return rows
 
 
@@ -103,9 +100,11 @@ def write_bom_csv(
     bom: BillOfMaterials,
     totals: QuoteTotals,
     delimiter: str = ",",
+    language: str = "en",
 ) -> Path:
     """Write the bill of materials with its totals (BOM_COLUMNS) and return the path."""
-    return _write(path, BOM_COLUMNS, bom_rows(bom, totals, delimiter), delimiter)
+    rows = bom_rows(bom, totals, delimiter, language)
+    return _write(path, BOM_COLUMNS, rows, delimiter)
 
 
 def _write(

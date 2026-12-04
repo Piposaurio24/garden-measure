@@ -26,6 +26,7 @@ from prototype.export.csv_export import (
 from prototype.export.dxf_export import write_plan_dxf, zone_colour
 from prototype.geometry.measure import distance_m
 from prototype.irrigation.pipe import estimate_pipe, spanning_tree_runs
+from prototype.quote.bom import quote_totals
 from prototype.tests.test_bom import ZONES
 from prototype.tests.test_pdf_quote import BOM, TOTALS
 
@@ -157,6 +158,33 @@ def test_bom_rows():
         ["", "Tax (21 %)", "", "", "", "134.77"],
         ["", "Total", "", "", "", "776.52"],
     ]
+
+
+def test_bom_totals_rows_in_spanish():
+    # Item rows unchanged; the three totals rows use the quote's Spanish labels.
+    # Numbers follow the delimiter: "," keeps decimal points.
+    rows = bom_rows(BOM, TOTALS, language="es")
+    assert rows[:5] == bom_rows(BOM, TOTALS)[:5]
+    assert rows[5:] == [
+        ["", "Subtotal", "", "", "", "641.75"],
+        ["", "IVA (21 %)", "", "", "", "134.77"],
+        ["", "Total", "", "", "", "776.52"],
+    ]
+
+
+def test_bom_totals_rows_in_spanish_with_semicolons():
+    assert bom_rows(BOM, TOTALS, ";", "es")[5:] == [
+        ["", "Subtotal", "", "", "", "641,75"],
+        ["", "IVA (21 %)", "", "", "", "134,77"],
+        ["", "Total", "", "", "", "776,52"],
+    ]
+
+
+def test_spanish_tax_label_uses_a_decimal_comma():
+    # 10.5 % tax on 641.75 = 67.38375 -> 67.38; label "IVA (10,5 %)"
+    totals = quote_totals(BOM, tax_percent=10.5)
+    tax_row = bom_rows(BOM, totals, ";", "es")[6]
+    assert tax_row == ["", "IVA (10,5 %)", "", "", "", "67,38"]
 
 
 def test_heads_csv_file(tmp_path):

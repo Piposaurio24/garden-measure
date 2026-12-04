@@ -198,3 +198,26 @@ def test_spanish_quote_end_to_end(tmp_path):
     text = path.read_bytes()
     assert b"(PRESUPUESTO)" in text
     assert b"($ 597,01)" in text
+
+
+def test_spanish_site_writes_spanish_csv_totals(tmp_path):
+    # Sample site totals (worked above): tax 103.61, total 597.01
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    data["quote"]["language"] = "es"
+    site_file = tmp_path / "es.json"
+    site_file.write_text(json.dumps(data), encoding="utf-8")
+    out = tmp_path / "out"
+    main(
+        [
+            str(site_file),
+            "--prices",
+            str(PRICES_FILE),
+            "--out",
+            str(out),
+            "--semicolons",
+        ]
+    )
+    bom = (out / "bom.csv").read_text(encoding="utf-8-sig")
+    assert ";IVA (21 %);;;;103,61" in bom
+    assert ";Total;;;;597,01" in bom
+    assert "Tax" not in bom

@@ -25,6 +25,7 @@ from prototype.quote.pdf_quote import (
     format_quantity,
     logo_size_mm,
     quote_rows,
+    total_labels,
     total_rows,
     write_quote_pdf,
 )
@@ -289,3 +290,8 @@ def test_text_file_as_logo_is_refused(tmp_path):
         write_quote_pdf(
             tmp_path / "q.pdf", replace(DETAILS, logo_path=logo), BOM, TOTALS
         )
+
+
+def test_total_labels():
+    assert total_labels(TOTALS) == ("Subtotal", "Tax (21 %)", "Total")
+    assert total_labels(TOTALS, "es") == ("Subtotal", "IVA (21 %)", "Total")

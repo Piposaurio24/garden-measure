@@ -32,7 +32,8 @@ python -m prototype.run_site data/sample-sites/example-garden.json --prices data
 It prints a summary with a pressure check per zone and writes `quote.pdf`, `plan.dxf`,
 `heads.csv` and `bom.csv` to `output/<site name>/`. Add `--semicolons` for CSVs that open
 directly in Excel set to Spanish. For a quote in Spanish (labels, `$ 1.234,50`,
-`04/12/2026`), set `"language": "es"` in the site file's `quote` section. Add `"cuit"` (check digit is
+`04/12/2026`), set `"language": "es"` in the site file's `quote` section; the totals rows
+in `bom.csv` follow it too. Add `"cuit"` (check digit is
 verified) and `"logo"` (PNG or JPG, path relative to the site file) there to put them in
 the quote header. Exit code 2 means a zone failed its check: fix the
 design before sending the quote.

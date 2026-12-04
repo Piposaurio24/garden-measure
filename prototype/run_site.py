@@ -148,7 +148,13 @@ def write_outputs(
             pipe=design.pipe,
         ),
         write_heads_csv(out / "heads.csv", zones, delimiter),
-        write_bom_csv(out / "bom.csv", design.bom, design.totals, delimiter),
+        write_bom_csv(
+            out / "bom.csv",
+            design.bom,
+            design.totals,
+            delimiter,
+            design.site.quote.language,
+        ),
     ]
 
 
