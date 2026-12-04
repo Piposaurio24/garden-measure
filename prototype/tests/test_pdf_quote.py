@@ -9,6 +9,7 @@ The PDF tests write the file uncompressed, where the built-in font stores each
 piece of text as a Latin-1 "(text) Tj" string that can be searched for.
 """
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -17,6 +18,7 @@ import pytest
 from prototype.quote.bom import build_bom, quote_totals
 from prototype.quote.pdf_quote import (
     QuoteDetails,
+    format_date,
     format_money,
     format_percent,
     format_quantity,
@@ -126,3 +128,85 @@ def test_character_outside_the_font_is_a_clear_error(tmp_path):
     )
     with pytest.raises(ValueError, match="font cannot show"):
         write_quote_pdf(tmp_path / "quote.pdf", details, BOM, TOTALS)
+
+
+# --- Spanish ---
+# Same quote; Spanish writes 1.234,50 (dot thousands, comma decimals) and
+# dates day/month/year.
+
+DETAILS_ES = replace(DETAILS, language="es", notes=("Incluye zanjeo y tapado.",))
+
+
+def test_format_money_spanish():
+    assert format_money(Decimal("1234.5"), "$", "es") == "$ 1.234,50"
+    assert format_money(Decimal("1234567.89"), "ARS", "es") == "ARS 1.234.567,89"
+    assert format_money(Decimal("0.5"), "$", "es") == "$ 0,50"
+
+
+def test_format_quantity_spanish():
+    assert format_quantity(Decimal(9), "es") == "9"
+    assert format_quantity(Decimal(1500), "es") == "1.500"
+    assert format_quantity(Decimal("10.01"), "es") == "10,01"
+
+
+def test_format_percent_spanish():
+    assert format_percent(Decimal(21), "es") == "21 %"
+    assert format_percent(Decimal("10.5"), "es") == "10,5 %"
+
+
+def test_format_date():
+    assert format_date(date(2026, 12, 4)) == "2026-12-04"
+    assert format_date(date(2026, 12, 4), "es") == "04/12/2026"
+
+
+def test_quote_rows_spanish():
+    # Descriptions come from the price list unchanged; "each" becomes "unid."
+    assert quote_rows(BOM, "$", "es") == [
+        ("Spray head", "9", "unid.", "$ 8,50", "$ 76,50"),
+        ("Valve", "3", "unid.", "$ 32,00", "$ 96,00"),
+        ("Controller", "1", "unid.", "$ 120,00", "$ 120,00"),
+        ("PE pipe", "55", "m", "$ 1,35", "$ 74,25"),
+        ("Labour", "100", "m²", "$ 2,75", "$ 275,00"),
+    ]
+
+
+def test_total_rows_spanish():
+    assert total_rows(TOTALS, "$", "es") == [
+        ("Subtotal", "$ 641,75"),
+        ("IVA (21 %)", "$ 134,77"),
+        ("Total", "$ 776,52"),
+    ]
+
+
+def test_pdf_in_spanish(tmp_path):
+    # Valid until: 4 Dec 2026 + 30 days = 3 Jan 2027 -> 03/01/2027
+    path = write_quote_pdf(tmp_path / "q.pdf", DETAILS_ES, BOM, TOTALS, compress=False)
+    for text in [
+        "PRESUPUESTO",
+        "Presupuesto N.º:",
+        "Fecha:",
+        "04/12/2026",
+        "Válido hasta:",
+        "03/01/2027",
+        "Cliente",
+        "Descripción",
+        "Cant.",
+        "Precio unit.",
+        "unid.",
+        "$ 76,50",
+        r"IVA \(21 %\)",  # parentheses are escaped inside PDF strings
+        "$ 776,52",
+        (
+            "Los precios no incluyen IVA; el IVA se suma en los totales. "
+            "Este presupuesto es válido hasta el 03/01/2027."
+        ),
+        "Incluye zanjeo y tapado.",
+    ]:
+        assert has_text(path, text), text
+    for english in ["QUOTE", "Valid until:", "2026-12-04", "$ 776.52"]:
+        assert not has_text(path, english), english
+
+
+def test_unknown_language_is_an_error():
+    with pytest.raises(ValueError, match="'fr' is not available; use one of en, es"):
+        replace(DETAILS, language="fr")

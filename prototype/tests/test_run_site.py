@@ -43,6 +43,7 @@ from pathlib import Path
 import ezdxf
 import pytest
 
+from prototype.quote.pdf_quote import write_quote_pdf
 from prototype.quote.price_list import read_price_list
 from prototype.run_site import build_summary, design_site, main
 from prototype.site import read_site
@@ -182,3 +183,18 @@ def test_without_heights_assumes_level_ground(tmp_path, capsys):
     assert design.plane is None
     assert [z.rise_m for z in design.zones] == [0, 0]
     assert "assumes level ground" in build_summary(design)
+
+
+def test_spanish_quote_end_to_end(tmp_path):
+    # Same site with "language": "es": the PDF total 597.01 reads "$ 597,01"
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    data["quote"]["language"] = "es"
+    site_file = tmp_path / "es.json"
+    site_file.write_text(json.dumps(data), encoding="utf-8")
+    design = design_site(read_site(site_file), read_price_list(PRICES_FILE))
+    path = write_quote_pdf(
+        tmp_path / "q.pdf", design.site.quote, design.bom, design.totals, compress=False
+    )
+    text = path.read_bytes()
+    assert b"(PRESUPUESTO)" in text
+    assert b"($ 597,01)" in text

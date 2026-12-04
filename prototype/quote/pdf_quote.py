@@ -4,8 +4,15 @@ The text on the page comes from quote_rows and the format_* helpers, which are
 plain functions tested against hand-written values. write_quote_pdf only
 arranges that text on A4 pages.
 
+Languages: "en" (English, the default) and "es" (Spanish). The language sets
+the labels and how numbers and dates are written:
+    en  $ 1,234.50   2026-12-04
+    es  $ 1.234,50   04/12/2026
+Item descriptions come from the price list as they are, so write them in the
+customer's language there.
+
 Text uses the PDF's built-in Helvetica font, which covers Latin-1: accents,
-ñ and ² work; characters outside it (for example €) raise a ValueError.
+ñ, º and ² work; characters outside it (for example €) raise a ValueError.
 """
 
 from collections.abc import Sequence
@@ -19,8 +26,64 @@ from fpdf.errors import FPDFUnicodeEncodingException
 
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
 
-UNIT_LABELS = {"each": "each", "m": "m", "m2": "m²"}
-TABLE_HEADINGS = ("Description", "Qty", "Unit", "Unit price", "Total")
+
+@dataclass(frozen=True)
+class QuoteLabels:
+    """Every piece of fixed text on the quote, in one language."""
+
+    title: str
+    quote_number: str
+    date: str
+    valid_until: str
+    recipient: str
+    headings: tuple[str, str, str, str, str]  # description, qty, unit, price, total
+    units: dict[str, str]  # price-list unit -> text on the quote
+    subtotal: str
+    tax: str  # {percent} is replaced by e.g. "21 %"
+    total: str
+    validity: str  # {date} is replaced by the valid-until date
+    decimal_comma: bool  # True: 1.234,50; False: 1,234.50
+    day_first: bool  # True: 04/12/2026; False: 2026-12-04
+
+
+LABELS = {
+    "en": QuoteLabels(
+        title="QUOTE",
+        quote_number="Quote no.",
+        date="Date",
+        valid_until="Valid until",
+        recipient="For",
+        headings=("Description", "Qty", "Unit", "Unit price", "Total"),
+        units={"each": "each", "m": "m", "m2": "m²"},
+        subtotal="Subtotal",
+        tax="Tax ({percent})",
+        total="Total",
+        validity=(
+            "Item prices exclude tax; tax is added in the totals. "
+            "This quote is valid until {date}."
+        ),
+        decimal_comma=False,
+        day_first=False,
+    ),
+    "es": QuoteLabels(
+        title="PRESUPUESTO",
+        quote_number="Presupuesto N.º",
+        date="Fecha",
+        valid_until="Válido hasta",
+        recipient="Cliente",
+        headings=("Descripción", "Cant.", "Unidad", "Precio unit.", "Total"),
+        units={"each": "unid.", "m": "m", "m2": "m²"},
+        subtotal="Subtotal",
+        tax="IVA ({percent})",
+        total="Total",
+        validity=(
+            "Los precios no incluyen IVA; el IVA se suma en los totales. "
+            "Este presupuesto es válido hasta el {date}."
+        ),
+        decimal_comma=True,
+        day_first=True,
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -35,55 +98,71 @@ class QuoteDetails:
     valid_days: int = 30
     currency: str = "$"  # put before every amount, e.g. "$" or "ARS"
     notes: Sequence[str] = field(default_factory=tuple)
+    language: str = "en"  # a key of LABELS
+
+    def __post_init__(self) -> None:
+        _labels(self.language)  # fail early on an unknown language
 
     @property
     def valid_until(self) -> date:
         return self.issue_date + timedelta(days=self.valid_days)
 
 
-def format_money(amount: Decimal, currency: str) -> str:
-    """Amount with thousands separators and 2 decimals, e.g. "$ 1,234.50"."""
-    return f"{currency} {amount:,.2f}"
+def format_money(amount: Decimal, currency: str, language: str = "en") -> str:
+    """Amount with thousands separators and 2 decimals: "$ 1,234.50" / "$ 1.234,50"."""
+    return f"{currency} {_localise(f'{amount:,.2f}', language)}"
 
 
-def format_quantity(quantity: Decimal) -> str:
-    """Whole numbers without decimals ("9"), others with 2 ("100.25")."""
+def format_quantity(quantity: Decimal, language: str = "en") -> str:
+    """Whole numbers without decimals ("9"), others with 2 ("100.25" / "100,25")."""
     if quantity == quantity.to_integral_value():
-        return f"{quantity:,.0f}"
-    return f"{quantity:,.2f}"
+        return _localise(f"{quantity:,.0f}", language)
+    return _localise(f"{quantity:,.2f}", language)
 
 
-def format_percent(percent: Decimal) -> str:
-    """21 -> "21 %", 10.5 -> "10.5 %"."""
+def format_percent(percent: Decimal, language: str = "en") -> str:
+    """21 -> "21 %", 10.5 -> "10.5 %" ("10,5 %" in Spanish)."""
     text = f"{percent:f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return f"{text} %"
+    return f"{_localise(text, language)} %"
 
 
-def quote_rows(bom: BillOfMaterials, currency: str) -> list[tuple[str, ...]]:
-    """The item table as text: one row per line, in TABLE_HEADINGS order."""
+def format_date(day: date, language: str = "en") -> str:
+    """2026-12-04 in English; 04/12/2026 (day/month/year) in Spanish."""
+    return day.strftime("%d/%m/%Y") if _labels(language).day_first else day.isoformat()
+
+
+def quote_rows(
+    bom: BillOfMaterials, currency: str, language: str = "en"
+) -> list[tuple[str, ...]]:
+    """The item table as text: one row per line, in the order of the headings."""
+    units = _labels(language).units
     return [
         (
             line.item.description,
-            format_quantity(line.quantity),
-            UNIT_LABELS[line.item.unit],
-            format_money(line.item.unit_price, currency),
-            format_money(line.total, currency),
+            format_quantity(line.quantity, language),
+            units[line.item.unit],
+            format_money(line.item.unit_price, currency, language),
+            format_money(line.total, currency, language),
         )
         for line in bom.lines
     ]
 
 
-def total_rows(totals: QuoteTotals, currency: str) -> list[tuple[str, str]]:
+def total_rows(
+    totals: QuoteTotals, currency: str, language: str = "en"
+) -> list[tuple[str, str]]:
     """Subtotal, tax and total as (label, amount) text."""
+    labels = _labels(language)
+    percent = format_percent(totals.tax_percent, language)
     return [
-        ("Subtotal", format_money(totals.subtotal, currency)),
+        (labels.subtotal, format_money(totals.subtotal, currency, language)),
         (
-            f"Tax ({format_percent(totals.tax_percent)})",
-            format_money(totals.tax, currency),
+            labels.tax.format(percent=percent),
+            format_money(totals.tax, currency, language),
         ),
-        ("Total", format_money(totals.total, currency)),
+        (labels.total, format_money(totals.total, currency, language)),
     ]
 
 
@@ -99,19 +178,20 @@ def write_quote_pdf(
 
     compress=False leaves the page text readable in the file, for tests.
     """
+    labels = _labels(details.language)
     pdf = FPDF(format="A4")
     pdf.set_compression(compress)
-    pdf.set_title(f"Quote {details.quote_number}")
+    pdf.set_title(f"{labels.title.capitalize()} {details.quote_number}")
     pdf.set_author(details.business_name)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     width = pdf.epw  # usable page width, mm
 
     try:
-        _header(pdf, details, width)
-        _items(pdf, bom, details.currency, width)
-        _totals(pdf, totals, details.currency, width)
-        _footer(pdf, details, width)
+        _header(pdf, details, labels, width)
+        _items(pdf, bom, details, labels, width)
+        _totals(pdf, totals, details, width)
+        _footer(pdf, details, labels, width)
     except FPDFUnicodeEncodingException as error:
         raise ValueError(
             f"The quote contains a character the PDF font cannot show: {error}"
@@ -122,16 +202,35 @@ def write_quote_pdf(
     return path
 
 
-def _header(pdf: FPDF, details: QuoteDetails, width: float) -> None:
+def _labels(language: str) -> QuoteLabels:
+    try:
+        return LABELS[language]
+    except KeyError:
+        raise ValueError(
+            f"Quote language '{language}' is not available; use one of "
+            f"{', '.join(LABELS)}."
+        ) from None
+
+
+def _localise(number_text: str, language: str) -> str:
+    """Turn "1,234.50" into "1.234,50" for languages that use a decimal comma."""
+    if not _labels(language).decimal_comma:
+        return number_text
+    return number_text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def _header(
+    pdf: FPDF, details: QuoteDetails, labels: QuoteLabels, width: float
+) -> None:
     pdf.set_font("Helvetica", style="B", size=18)
     pdf.cell(width / 2, 10, details.business_name)
-    pdf.cell(width / 2, 10, "QUOTE", align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(width / 2, 10, labels.title, align="R", new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_font("Helvetica", size=10)
     facts = [
-        ("Quote no.", details.quote_number),
-        ("Date", details.issue_date.isoformat()),
-        ("Valid until", details.valid_until.isoformat()),
+        (labels.quote_number, details.quote_number),
+        (labels.date, format_date(details.issue_date, details.language)),
+        (labels.valid_until, format_date(details.valid_until, details.language)),
     ]
     for label, value in facts:
         pdf.cell(width - 30, 5, f"{label}:", align="R")
@@ -139,13 +238,19 @@ def _header(pdf: FPDF, details: QuoteDetails, width: float) -> None:
 
     pdf.ln(4)
     pdf.set_font("Helvetica", style="B", size=10)
-    pdf.cell(width, 5, "For", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(width, 5, labels.recipient, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
     pdf.multi_cell(width, 5, f"{details.customer_name}\n{details.site_address}")
     pdf.ln(6)
 
 
-def _items(pdf: FPDF, bom: BillOfMaterials, currency: str, width: float) -> None:
+def _items(
+    pdf: FPDF,
+    bom: BillOfMaterials,
+    details: QuoteDetails,
+    labels: QuoteLabels,
+    width: float,
+) -> None:
     pdf.set_font("Helvetica", size=10)
     with pdf.table(
         width=width,
@@ -154,14 +259,16 @@ def _items(pdf: FPDF, bom: BillOfMaterials, currency: str, width: float) -> None
         line_height=6,
         first_row_as_headings=True,
     ) as table:
-        table.row(TABLE_HEADINGS)
-        for row in quote_rows(bom, currency):
+        table.row(labels.headings)
+        for row in quote_rows(bom, details.currency, details.language):
             table.row(row)
     pdf.ln(4)
 
 
-def _totals(pdf: FPDF, totals: QuoteTotals, currency: str, width: float) -> None:
-    rows = total_rows(totals, currency)
+def _totals(
+    pdf: FPDF, totals: QuoteTotals, details: QuoteDetails, width: float
+) -> None:
+    rows = total_rows(totals, details.currency, details.language)
     for i, (label, amount) in enumerate(rows):
         is_total = i == len(rows) - 1
         pdf.set_font(
@@ -171,13 +278,13 @@ def _totals(pdf: FPDF, totals: QuoteTotals, currency: str, width: float) -> None
         pdf.cell(40, 7, amount, align="R", new_x="LMARGIN", new_y="NEXT")
 
 
-def _footer(pdf: FPDF, details: QuoteDetails, width: float) -> None:
+def _footer(
+    pdf: FPDF, details: QuoteDetails, labels: QuoteLabels, width: float
+) -> None:
     pdf.ln(8)
     pdf.set_font("Helvetica", size=9)
-    validity = (
-        "Item prices exclude tax; tax is added in the totals. This quote is "
-        f"valid until {details.valid_until.isoformat()}."
+    validity = labels.validity.format(
+        date=format_date(details.valid_until, details.language)
     )
-    lines = [validity, *details.notes]
-    for line in lines:
+    for line in [validity, *details.notes]:
         pdf.multi_cell(width, 5, line, new_x="LMARGIN", new_y="NEXT")

@@ -112,3 +112,20 @@ def test_invalid_json_names_the_line(tmp_path):
     path.write_text('{\n  "name": "x",\n}', encoding="utf-8")
     with pytest.raises(ValueError, match="line 2"):
         read_site(path)
+
+
+def test_language_defaults_to_english():
+    assert read_site(EXAMPLE).quote.language == "en"
+
+
+def test_language_spanish(tmp_path):
+    data = example_data()
+    data["quote"]["language"] = "ES"  # case does not matter
+    assert read_site(write(tmp_path, data)).quote.language == "es"
+
+
+def test_unknown_language_is_named(tmp_path):
+    data = example_data()
+    data["quote"]["language"] = "pt"
+    with pytest.raises(ValueError, match="quote.language: 'pt' is not available"):
+        read_site(write(tmp_path, data))

@@ -22,7 +22,8 @@ Units are in the key names: metres, kPa, litres, seconds, L/min, mm.
     quote         business_name, customer_name, site_address, quote_number,
                   issue_date (YYYY-MM-DD), tax_percent, and optional
                   valid_days (30), currency ("$"), pipe_waste_percent (10),
-                  notes (list of lines)
+                  notes (list of lines), language ("en" English or "es"
+                  Spanish: labels, number and date format on the quote)
 """
 
 import json
@@ -33,7 +34,7 @@ from typing import Any
 
 from prototype.irrigation.heads import HeadType
 from prototype.quote.bom import DEFAULT_PIPE_WASTE_PERCENT, Materials
-from prototype.quote.pdf_quote import QuoteDetails
+from prototype.quote.pdf_quote import LABELS, QuoteDetails
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,7 @@ def read_site(path: str | Path) -> Site:
         valid_days=int(q.number("valid_days", default=30, positive=True)),
         currency=q.text("currency", default="$"),
         notes=tuple(q.text_list("notes")),
+        language=_language(q),
     )
 
     return Site(
@@ -189,6 +191,16 @@ def read_site(path: str | Path) -> Site:
             "pipe_waste_percent", default=DEFAULT_PIPE_WASTE_PERCENT, minimum=0
         ),
     )
+
+
+def _language(quote: "_Section") -> str:
+    language = quote.text("language", default="en").lower()
+    if language not in LABELS:
+        raise ValueError(
+            f"quote.language: '{language}' is not available; use one of "
+            f"{', '.join(LABELS)}."
+        )
+    return language
 
 
 def _require_apart(areas: tuple[LawnArea, ...]) -> None:
