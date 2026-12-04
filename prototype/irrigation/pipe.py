@@ -17,11 +17,21 @@ from dataclasses import dataclass
 from prototype.geometry.measure import Point2D, distance_m
 from prototype.irrigation.zones import Zone
 
+Run = tuple[Point2D, Point2D]  # one straight length of pipe, start and end
+
 
 @dataclass(frozen=True)
 class ZonePipe:
-    lateral_m: float  # joining the zone's heads
-    supply_m: float  # from the source to the zone
+    lateral_runs: tuple[Run, ...]  # joining the zone's heads
+    supply_run: Run  # from the source to the zone's nearest head
+
+    @property
+    def lateral_m(self) -> float:
+        return sum(distance_m(a, b) for a, b in self.lateral_runs)
+
+    @property
+    def supply_m(self) -> float:
+        return distance_m(*self.supply_run)
 
     @property
     def total_m(self) -> float:
@@ -57,29 +67,39 @@ def estimate_pipe(zones: Sequence[Zone], source_xy_m: Point2D) -> PipeEstimate:
         points = [(h.x_m, h.y_m) for h in zone.heads]
         if not points:
             raise ValueError("A zone has no heads.")
+        nearest = min(points, key=lambda p: distance_m(source_xy_m, p))
         estimates.append(
             ZonePipe(
-                lateral_m=spanning_tree_length_m(points),
-                supply_m=min(distance_m(source_xy_m, p) for p in points),
+                lateral_runs=spanning_tree_runs(points),
+                supply_run=(source_xy_m, nearest),
             )
         )
     return PipeEstimate(tuple(estimates))
 
 
-def spanning_tree_length_m(points: Sequence[Point2D]) -> float:
-    """Shortest total length of straight runs connecting all points, in metres.
+def spanning_tree_runs(points: Sequence[Point2D]) -> tuple[Run, ...]:
+    """The shortest set of straight runs connecting all points (lengths in metres).
 
     Prim's algorithm: grow a network from the first point, each time adding the
-    nearest point not yet connected. One point needs no pipe.
+    nearest point not yet connected, by a run from the connected point it is
+    nearest to. One point needs no pipe.
     """
     if not points:
-        return 0.0
-    # gap[i]: distance from point i to the nearest point already connected
-    gap = {i: distance_m(points[0], points[i]) for i in range(1, len(points))}
-    total = 0.0
+        return ()
+    # gap[i]: (distance, index) from point i to the nearest point already connected
+    gap = {i: (distance_m(points[0], points[i]), 0) for i in range(1, len(points))}
+    runs = []
     while gap:
-        nearest = min(gap, key=gap.__getitem__)
-        total += gap.pop(nearest)
-        for i, current in gap.items():
-            gap[i] = min(current, distance_m(points[nearest], points[i]))
-    return total
+        nearest = min(gap, key=lambda i: gap[i][0])
+        _, connected_to = gap.pop(nearest)
+        runs.append((points[connected_to], points[nearest]))
+        for i, (current, _) in gap.items():
+            d = distance_m(points[nearest], points[i])
+            if d < current:
+                gap[i] = (d, nearest)
+    return tuple(runs)
+
+
+def spanning_tree_length_m(points: Sequence[Point2D]) -> float:
+    """Total length of spanning_tree_runs(points), in metres."""
+    return sum(distance_m(a, b) for a, b in spanning_tree_runs(points))
