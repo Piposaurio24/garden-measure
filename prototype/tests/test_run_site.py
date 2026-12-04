@@ -219,5 +219,7 @@ def test_spanish_site_writes_spanish_csv_totals(tmp_path):
     )
     bom = (out / "bom.csv").read_text(encoding="utf-8-sig")
     assert ";IVA (21 %);;;;103,61" in bom
+    assert "HEAD-SPRAY-5;Pop-up spray head 5 m radius;10;unid.;8,50;85,00" in bom
+    assert "LABOUR-INSTALL;Installation labour;60;m²;2,75;165,00" in bom
     assert ";Total;;;;597,01" in bom
     assert "Tax" not in bom

@@ -147,16 +147,20 @@ def format_date(day: date, language: str = "en") -> str:
     return day.strftime("%d/%m/%Y") if _labels(language).day_first else day.isoformat()
 
 
+def unit_label(unit: str, language: str = "en") -> str:
+    """A price-list unit as written on the quote: "m2" -> "m²"; "each" -> "unid." in Spanish."""
+    return _labels(language).units[unit]
+
+
 def quote_rows(
     bom: BillOfMaterials, currency: str, language: str = "en"
 ) -> list[tuple[str, ...]]:
     """The item table as text: one row per line, in the order of the headings."""
-    units = _labels(language).units
     return [
         (
             line.item.description,
             format_quantity(line.quantity, language),
-            units[line.item.unit],
+            unit_label(line.item.unit, language),
             format_money(line.item.unit_price, currency, language),
             format_money(line.total, currency, language),
         )

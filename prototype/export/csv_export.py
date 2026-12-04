@@ -2,10 +2,14 @@
 
 With delimiter "," numbers use a decimal point (1234.50). With ";" they use a
 decimal comma (1234,50), which Excel in Spanish and many other locales opens
-straight into columns. The subtotal, tax and total rows at the end of the bill
-of materials are labelled in the quote's language ("Subtotal", "IVA (21 %)",
-"Total" in Spanish); column names and item rows stay as they are. Files are UTF-8 with a byte-order mark, so Excel shows
-accents and ² correctly. Numbers have no thousands separators.
+straight into columns.
+
+The bill of materials follows the quote's language: units are written as on
+the quote ("m²"; "unid." for "each" in Spanish) and the subtotal, tax and
+total rows use the quote's labels ("IVA (21 %)" in Spanish). Column names,
+item codes and descriptions stay as they are.
+
+Files are UTF-8 with a byte-order mark, so Excel shows accents and ² correctly. Numbers have no thousands separators.
 
 Takes results from irrigation (zones) and quote (bill of materials, totals);
 it writes them and does not recompute them.
@@ -18,7 +22,7 @@ from pathlib import Path
 
 from prototype.irrigation.zones import Zone
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
-from prototype.quote.pdf_quote import total_labels
+from prototype.quote.pdf_quote import total_labels, unit_label
 
 HEAD_COLUMNS = ("zone", "head", "x_m", "y_m", "arc_deg", "flow_lpm", "required_kpa")
 BOM_COLUMNS = ("code", "description", "quantity", "unit", "unit_price", "total")
@@ -61,8 +65,10 @@ def bom_rows(
     delimiter: str = ",",
     language: str = "en",
 ) -> list[list[str]]:
-    """Item rows in BOM_COLUMNS order, then subtotal, tax and total rows,
-    labelled in language ("en" or "es")."""
+    """Item rows in BOM_COLUMNS order, then subtotal, tax and total rows.
+
+    Units and totals labels are written in language ("en" or "es").
+    """
 
     def money(value: Decimal) -> str:
         return format_number(value, 2, delimiter)
@@ -77,7 +83,7 @@ def bom_rows(
                 line.item.code,
                 line.item.description,
                 format_number(line.quantity, quantity_decimals, delimiter),
-                line.item.unit,
+                unit_label(line.item.unit, language),
                 money(line.item.unit_price),
                 money(line.total),
             ]

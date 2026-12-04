@@ -27,6 +27,7 @@ from prototype.quote.pdf_quote import (
     quote_rows,
     total_labels,
     total_rows,
+    unit_label,
     write_quote_pdf,
 )
 from prototype.tests.test_bom import MATERIALS, PRICES, ZONES
@@ -295,3 +296,8 @@ def test_text_file_as_logo_is_refused(tmp_path):
 def test_total_labels():
     assert total_labels(TOTALS) == ("Subtotal", "Tax (21 %)", "Total")
     assert total_labels(TOTALS, "es") == ("Subtotal", "IVA (21 %)", "Total")
+
+
+def test_unit_label():
+    assert [unit_label(u) for u in ("each", "m", "m2")] == ["each", "m", "m²"]
+    assert [unit_label(u, "es") for u in ("each", "m", "m2")] == ["unid.", "m", "m²"]

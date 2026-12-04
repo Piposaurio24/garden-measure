@@ -153,19 +153,23 @@ def test_bom_rows():
         ["VALVE", "Valve", "3", "each", "32.00", "96.00"],
         ["CTRL", "Controller", "1", "each", "120.00", "120.00"],
         ["PIPE", "PE pipe", "55", "m", "1.35", "74.25"],
-        ["LABOUR", "Labour", "100", "m2", "2.75", "275.00"],
+        ["LABOUR", "Labour", "100", "m²", "2.75", "275.00"],  # as on the quote
         ["", "Subtotal", "", "", "", "641.75"],
         ["", "Tax (21 %)", "", "", "", "134.77"],
         ["", "Total", "", "", "", "776.52"],
     ]
 
 
-def test_bom_totals_rows_in_spanish():
-    # Item rows unchanged; the three totals rows use the quote's Spanish labels.
+def test_bom_rows_in_spanish():
+    # Units as on the Spanish quote ("each" -> "unid.", "m2" -> "m²"), totals
+    # rows with the quote's Spanish labels. Codes and descriptions unchanged.
     # Numbers follow the delimiter: "," keeps decimal points.
-    rows = bom_rows(BOM, TOTALS, language="es")
-    assert rows[:5] == bom_rows(BOM, TOTALS)[:5]
-    assert rows[5:] == [
+    assert bom_rows(BOM, TOTALS, language="es") == [
+        ["HEAD", "Spray head", "9", "unid.", "8.50", "76.50"],
+        ["VALVE", "Valve", "3", "unid.", "32.00", "96.00"],
+        ["CTRL", "Controller", "1", "unid.", "120.00", "120.00"],
+        ["PIPE", "PE pipe", "55", "m", "1.35", "74.25"],
+        ["LABOUR", "Labour", "100", "m²", "2.75", "275.00"],
         ["", "Subtotal", "", "", "", "641.75"],
         ["", "IVA (21 %)", "", "", "", "134.77"],
         ["", "Total", "", "", "", "776.52"],
