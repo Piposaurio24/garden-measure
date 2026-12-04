@@ -23,7 +23,9 @@ Units are in the key names: metres, kPa, litres, seconds, L/min, mm.
                   issue_date (YYYY-MM-DD), tax_percent, and optional
                   valid_days (30), currency ("$"), pipe_waste_percent (10),
                   notes (list of lines), language ("en" English or "es"
-                  Spanish: labels, number and date format on the quote)
+                  Spanish: labels, number and date format on the quote),
+                  cuit (business CUIT, check digit verified), logo (PNG or
+                  JPG path, relative to the site file's folder)
 """
 
 import json
@@ -34,6 +36,7 @@ from typing import Any
 
 from prototype.irrigation.heads import HeadType
 from prototype.quote.bom import DEFAULT_PIPE_WASTE_PERCENT, Materials
+from prototype.quote.cuit import normalise_cuit
 from prototype.quote.pdf_quote import LABELS, QuoteDetails
 
 
@@ -175,6 +178,8 @@ def read_site(path: str | Path) -> Site:
         currency=q.text("currency", default="$"),
         notes=tuple(q.text_list("notes")),
         language=_language(q),
+        cuit=_cuit(q),
+        logo_path=_logo(q, Path(path).parent),
     )
 
     return Site(
@@ -191,6 +196,26 @@ def read_site(path: str | Path) -> Site:
             "pipe_waste_percent", default=DEFAULT_PIPE_WASTE_PERCENT, minimum=0
         ),
     )
+
+
+def _cuit(quote: "_Section") -> str | None:
+    text = quote.text("cuit", default=None)
+    if text is None:
+        return None
+    try:
+        return normalise_cuit(text)
+    except ValueError as error:
+        raise ValueError(f"quote.cuit: {error}") from None
+
+
+def _logo(quote: "_Section", site_folder: Path) -> Path | None:
+    text = quote.text("logo", default=None)
+    if text is None:
+        return None
+    logo = site_folder / text
+    if not logo.is_file():
+        raise ValueError(f"quote.logo: file not found: {logo}")
+    return logo
 
 
 def _language(quote: "_Section") -> str:

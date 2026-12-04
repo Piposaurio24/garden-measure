@@ -129,3 +129,37 @@ def test_unknown_language_is_named(tmp_path):
     data["quote"]["language"] = "pt"
     with pytest.raises(ValueError, match="quote.language: 'pt' is not available"):
         read_site(write(tmp_path, data))
+
+
+def test_cuit_and_logo(tmp_path):
+    # The logo path is relative to the site file's folder
+    (tmp_path / "brand").mkdir()
+    (tmp_path / "brand" / "logo.png").write_bytes(
+        b""
+    )  # existence is all that is read here
+    data = example_data()
+    data["quote"]["cuit"] = "20123456786"
+    data["quote"]["logo"] = "brand/logo.png"
+    quote = read_site(write(tmp_path, data)).quote
+    assert quote.cuit == "20-12345678-6"
+    assert quote.logo_path == tmp_path / "brand" / "logo.png"
+
+
+def test_cuit_and_logo_are_optional():
+    quote = read_site(EXAMPLE).quote
+    assert quote.cuit is None
+    assert quote.logo_path is None
+
+
+def test_bad_cuit_is_named(tmp_path):
+    data = example_data()
+    data["quote"]["cuit"] = "20-12345678-7"
+    with pytest.raises(ValueError, match="quote.cuit: .*should be 6"):
+        read_site(write(tmp_path, data))
+
+
+def test_missing_logo_is_named(tmp_path):
+    data = example_data()
+    data["quote"]["logo"] = "logo.png"
+    with pytest.raises(ValueError, match="quote.logo: file not found"):
+        read_site(write(tmp_path, data))

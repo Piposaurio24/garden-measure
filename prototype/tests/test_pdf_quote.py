@@ -14,6 +14,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from PIL import Image
 
 from prototype.quote.bom import build_bom, quote_totals
 from prototype.quote.pdf_quote import (
@@ -22,6 +23,7 @@ from prototype.quote.pdf_quote import (
     format_money,
     format_percent,
     format_quantity,
+    logo_size_mm,
     quote_rows,
     total_rows,
     write_quote_pdf,
@@ -210,3 +212,80 @@ def test_pdf_in_spanish(tmp_path):
 def test_unknown_language_is_an_error():
     with pytest.raises(ValueError, match="'fr' is not available; use one of en, es"):
         replace(DETAILS, language="fr")
+
+
+# --- Logo and CUIT ---
+
+
+def make_image(path, width_px, height_px, image_format="PNG"):
+    Image.new("RGB", (width_px, height_px), (30, 120, 60)).save(path, image_format)
+    return path
+
+
+def test_logo_size_fits_50_by_20_mm_box():
+    # Wide 300 x 100 px (3:1): width limits; 50 mm x 50/3 = 16.67 mm
+    assert logo_size_mm(300, 100) == pytest.approx((50, 50 / 3))
+    # Square: height limits; 20 x 20 mm
+    assert logo_size_mm(100, 100) == pytest.approx((20, 20))
+    # Tall 100 x 300 px: 20/3 = 6.67 mm x 20 mm
+    assert logo_size_mm(100, 300) == pytest.approx((20 / 3, 20))
+    # Exactly 5:2, like the box: fills it, 50 x 20 mm
+    assert logo_size_mm(500, 200) == pytest.approx((50, 20))
+
+
+def test_pdf_with_logo_and_cuit(tmp_path):
+    # Logo 300 x 100 px -> 50 x 16.67 mm, top-left at the 10 mm margins.
+    # PDF draws in points (1 mm = 72/25.4 pt) from the bottom of the 297 mm page:
+    #   width 50 mm = 141.73 pt; height 16.667 mm = 47.24 pt
+    #   x 10 mm = 28.35 pt; y = 297 - 10 - 16.667 = 270.333 mm = 766.30 pt
+    logo = make_image(tmp_path / "logo.png", 300, 100)
+    details = replace(DETAILS, cuit="20123456786", logo_path=logo)
+    path = write_quote_pdf(tmp_path / "q.pdf", details, BOM, TOTALS, compress=False)
+    assert b"q 141.73 0 0 47.24 28.35 766.30 cm /I" in pdf_text(path)
+    assert has_text(path, "CUIT: 20-12345678-6")
+    assert has_text(path, "Riego Sur")
+
+
+def test_jpg_logo_works(tmp_path):
+    logo = make_image(tmp_path / "logo.jpg", 200, 200, "JPEG")
+    path = write_quote_pdf(
+        tmp_path / "q.pdf", replace(DETAILS, logo_path=logo), BOM, TOTALS
+    )
+    assert pdf_text(path).startswith(b"%PDF-")
+
+
+def test_cuit_is_stored_with_dashes():
+    assert replace(DETAILS, cuit="20 12345678 6").cuit == "20-12345678-6"
+
+
+def test_cuit_with_wrong_check_digit_is_an_error():
+    with pytest.raises(ValueError, match="should be 6"):
+        replace(DETAILS, cuit="20-12345678-7")
+
+
+def test_no_cuit_means_no_cuit_line(tmp_path):
+    path = write_quote_pdf(tmp_path / "q.pdf", DETAILS, BOM, TOTALS, compress=False)
+    assert b"CUIT" not in pdf_text(path)
+
+
+def test_missing_logo_is_a_clear_error(tmp_path):
+    details = replace(DETAILS, logo_path=tmp_path / "nope.png")
+    with pytest.raises(ValueError, match="Logo file not found"):
+        write_quote_pdf(tmp_path / "q.pdf", details, BOM, TOTALS)
+
+
+def test_gif_logo_is_refused(tmp_path):
+    logo = make_image(tmp_path / "logo.gif", 50, 50, "GIF")
+    with pytest.raises(ValueError, match="save it as PNG or JPG"):
+        write_quote_pdf(
+            tmp_path / "q.pdf", replace(DETAILS, logo_path=logo), BOM, TOTALS
+        )
+
+
+def test_text_file_as_logo_is_refused(tmp_path):
+    logo = tmp_path / "logo.png"
+    logo.write_text("not an image", encoding="utf-8")
+    with pytest.raises(ValueError, match="not an image"):
+        write_quote_pdf(
+            tmp_path / "q.pdf", replace(DETAILS, logo_path=logo), BOM, TOTALS
+        )

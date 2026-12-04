@@ -11,6 +11,10 @@ the labels and how numbers and dates are written:
 Item descriptions come from the price list as they are, so write them in the
 customer's language there.
 
+The header can carry the business's logo (PNG or JPG, scaled to fit
+LOGO_MAX_WIDTH_MM x LOGO_MAX_HEIGHT_MM) and CUIT (checked, then written
+XX-XXXXXXXX-X).
+
 Text uses the PDF's built-in Helvetica font, which covers Latin-1: accents,
 ñ, º and ² work; characters outside it (for example €) raise a ValueError.
 """
@@ -23,8 +27,13 @@ from pathlib import Path
 
 from fpdf import FPDF
 from fpdf.errors import FPDFUnicodeEncodingException
+from PIL import Image, UnidentifiedImageError
 
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
+from prototype.quote.cuit import normalise_cuit
+
+LOGO_MAX_WIDTH_MM = 50
+LOGO_MAX_HEIGHT_MM = 20
 
 
 @dataclass(frozen=True)
@@ -99,9 +108,14 @@ class QuoteDetails:
     currency: str = "$"  # put before every amount, e.g. "$" or "ARS"
     notes: Sequence[str] = field(default_factory=tuple)
     language: str = "en"  # a key of LABELS
+    cuit: str | None = None  # business's CUIT; stored as XX-XXXXXXXX-X
+    logo_path: Path | None = None  # PNG or JPG
 
     def __post_init__(self) -> None:
         _labels(self.language)  # fail early on an unknown language
+        if self.cuit is not None:
+            # frozen dataclass: store the checked, dashed form
+            object.__setattr__(self, "cuit", normalise_cuit(self.cuit))
 
     @property
     def valid_until(self) -> date:
@@ -202,6 +216,29 @@ def write_quote_pdf(
     return path
 
 
+def logo_size_mm(width_px: int, height_px: int) -> tuple[float, float]:
+    """Width and height in mm for a logo of this many pixels: as large as fits in
+    LOGO_MAX_WIDTH_MM x LOGO_MAX_HEIGHT_MM without changing its shape."""
+    if width_px <= 0 or height_px <= 0:
+        raise ValueError(f"Logo has no size: {width_px} x {height_px} pixels.")
+    scale = min(LOGO_MAX_WIDTH_MM / width_px, LOGO_MAX_HEIGHT_MM / height_px)
+    return width_px * scale, height_px * scale
+
+
+def _logo_pixels(path: Path) -> tuple[int, int]:
+    try:
+        with Image.open(path) as image:
+            if image.format not in ("PNG", "JPEG"):
+                raise ValueError(
+                    f"Logo {path} is {image.format}; save it as PNG or JPG."
+                )
+            return image.size
+    except FileNotFoundError:
+        raise ValueError(f"Logo file not found: {path}") from None
+    except UnidentifiedImageError:
+        raise ValueError(f"Logo {path} is not an image; use PNG or JPG.") from None
+
+
 def _labels(language: str) -> QuoteLabels:
     try:
         return LABELS[language]
@@ -222,10 +259,28 @@ def _localise(number_text: str, language: str) -> str:
 def _header(
     pdf: FPDF, details: QuoteDetails, labels: QuoteLabels, width: float
 ) -> None:
-    pdf.set_font("Helvetica", style="B", size=18)
-    pdf.cell(width / 2, 10, details.business_name)
-    pdf.cell(width / 2, 10, labels.title, align="R", new_x="LMARGIN", new_y="NEXT")
+    left = pdf.l_margin
+    half = width / 2
+    top = pdf.get_y()
 
+    # Left column: logo, business name, CUIT
+    if details.logo_path is not None:
+        logo_w, logo_h = logo_size_mm(*_logo_pixels(details.logo_path))
+        pdf.image(str(details.logo_path), x=left, y=top, w=logo_w, h=logo_h)
+        pdf.set_y(top + logo_h + 2)
+    pdf.set_font("Helvetica", style="B", size=18 if details.logo_path is None else 14)
+    pdf.cell(half, 10 if details.logo_path is None else 7, details.business_name)
+    pdf.ln()
+    if details.cuit is not None:
+        pdf.set_font("Helvetica", size=10)
+        pdf.cell(half, 5, f"CUIT: {details.cuit}")
+        pdf.ln()
+    left_bottom = pdf.get_y()
+
+    # Right column: title, quote number and dates
+    pdf.set_xy(left + half, top)
+    pdf.set_font("Helvetica", style="B", size=18)
+    pdf.cell(half, 10, labels.title, align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
     facts = [
         (labels.quote_number, details.quote_number),
@@ -233,10 +288,11 @@ def _header(
         (labels.valid_until, format_date(details.valid_until, details.language)),
     ]
     for label, value in facts:
-        pdf.cell(width - 30, 5, f"{label}:", align="R")
+        pdf.set_x(left + half)
+        pdf.cell(half - 30, 5, f"{label}:", align="R")
         pdf.cell(30, 5, value, align="R", new_x="LMARGIN", new_y="NEXT")
 
-    pdf.ln(4)
+    pdf.set_y(max(left_bottom, pdf.get_y()) + 4)
     pdf.set_font("Helvetica", style="B", size=10)
     pdf.cell(width, 5, labels.recipient, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
