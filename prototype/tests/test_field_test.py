@@ -87,3 +87,26 @@ def test_main_prints_report(tmp_path, capsys):
 def test_main_reports_errors_without_crashing(tmp_path, capsys):
     assert main([str(write(tmp_path, "x_m,y_m\n0,0\n1,1\n"))]) == 1
     assert "at least 3 points" in capsys.readouterr().err
+
+
+def test_report_ground_plane_for_reference_rectangle(tmp_path):
+    # Heights fit z = 1.0 - 0.02 x exactly: 2 % falling toward +x (0 deg),
+    # every point on the plane (0.00 m off)
+    report = build_report(read_points(write(tmp_path, RECTANGLE_CSV)))
+    assert "Ground plane: slope 2.00 %, falls toward 0°" in report
+    assert "typical 0.00 m, largest 0.00 m" in report
+
+
+def test_report_ground_plane_with_one_corner_raised(tmp_path):
+    # 1 m square, C raised 1 m. From test_plane.py: plane z = 0.5x + 0.5y - 0.25,
+    # slope 70.71 %, falling toward (-0.5, -0.5) = 225 deg; every point 0.25 m off
+    text = "point,x_m,y_m,z_m\nA,0,0,0\nB,1,0,0\nC,1,1,1\nD,0,1,0\n"
+    report = build_report(read_points(write(tmp_path, text)))
+    assert "Ground plane: slope 70.71 %, falls toward 225°" in report
+    assert "typical 0.25 m, largest 0.25 m" in report
+
+
+def test_report_ground_plane_needs_three_heights(tmp_path):
+    text = "point,x_m,y_m,z_m\nA,0,0,1.0\nB,10,0,0.8\nC,10,5,\nD,0,5,\n"
+    report = build_report(read_points(write(tmp_path, text)))
+    assert "Ground plane: needs heights at 3 or more points" in report

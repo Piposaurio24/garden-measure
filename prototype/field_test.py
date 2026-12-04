@@ -28,6 +28,7 @@ from prototype.geometry.measure import (
     polygon_area_m2,
     slope_percent,
 )
+from prototype.geometry.plane import fit_plane
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,29 @@ def build_report(points: Sequence[FieldPoint], name: str = "") -> str:
         out.append(
             f"Height range: {high.z_m - low.z_m:.2f} m (lowest {low.label}, highest {high.label})"
         )
+        out += _plane_lines(measured)
     return "\n".join(out)
+
+
+def _plane_lines(measured: Sequence[FieldPoint]) -> list[str]:
+    """Best-fit ground plane through the points that have heights."""
+    try:
+        plane = fit_plane([(p.x_m, p.y_m, p.z_m) for p in measured])
+    except ValueError:
+        return ["Ground plane: needs heights at 3 or more points not in a line"]
+    direction = plane.downhill_direction_deg
+    falls = (
+        "level"
+        if direction is None
+        # round first, so 359.6 shows as 0, not 360
+        else f"falls toward {round(direction) % 360}° (0° = +x, 90° = +y)"
+    )
+    worst = max(range(len(measured)), key=lambda i: abs(plane.residuals_m[i]))
+    off_plane = (
+        f"Points off the plane: typical {plane.rms_residual_m:.2f} m, "
+        f"largest {plane.max_residual_m:.2f} m ({measured[worst].label})"
+    )
+    return [f"Ground plane: slope {plane.slope_percent:.2f} %, {falls}", off_plane]
 
 
 def _slope_text(a: FieldPoint, b: FieldPoint) -> str:
