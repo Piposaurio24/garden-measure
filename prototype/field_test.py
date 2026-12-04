@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from prototype.cli import help_text, make_parser
 from prototype.geometry.measure import (
     distance_m,
     perimeter_m,
@@ -247,18 +248,30 @@ def _slope_text(a: FieldPoint, b: FieldPoint, text: ReportText, language: str) -
     return f"{format_fixed(percent, 2, language)} {direction}"
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Print measurements for a garden from a CSV of corner points."
-    )
-    parser.add_argument("csv_file", help="path to the field-test CSV")
+def build_parser(language: str = "en") -> argparse.ArgumentParser:
+    """The command-line parser, with its --help text in language."""
+    parser = make_parser("field_test", language)
+    parser.add_argument("csv_file", help=help_text("field_test.csv_file", language))
     parser.add_argument(
         "--language",
         choices=LANGUAGES,
         default="en",
-        help="language for the report and errors (default: en)",
+        help=help_text("field_test.language", language),
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def help_language(argv: Sequence[str] | None) -> str:
+    """The language for --help: the --language given, if it is available;
+    otherwise English. Read before --help is acted on, wherever it appears."""
+    scan = argparse.ArgumentParser(add_help=False)
+    scan.add_argument("--language")
+    known, _ = scan.parse_known_args(argv)
+    return known.language if known.language in LANGUAGES else "en"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser(help_language(argv)).parse_args(argv)
     try:
         points = read_points(args.csv_file)
         print(

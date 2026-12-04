@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from prototype.cli import help_text, make_parser
 from prototype.export.csv_export import write_bom_csv, write_heads_csv
 from prototype.export.dxf_export import write_plan_dxf
 from prototype.geometry.measure import perimeter_m, polygon_area_m2
@@ -366,23 +367,36 @@ def build_summary(design: SiteDesign) -> str:
     return "\n".join(out)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Design the irrigation for a garden and write its quote."
-    )
+def build_parser(language: str = "en") -> argparse.ArgumentParser:
+    """The command-line parser, with its --help text in language."""
+    parser = make_parser("run_site", language)
+    parser.add_argument("site_file", help=help_text("run_site.site_file", language))
     parser.add_argument(
-        "site_file", help="site JSON, e.g. data/sample-sites/example-garden.json"
+        "--prices", required=True, help=help_text("run_site.prices", language)
     )
-    parser.add_argument("--prices", required=True, help="price-list CSV")
-    parser.add_argument(
-        "--out", help="folder for the output files (default: output/<site file name>)"
-    )
+    parser.add_argument("--out", help=help_text("run_site.out", language))
     parser.add_argument(
         "--semicolons",
         action="store_true",
-        help="write CSVs with ; and decimal commas (for Excel in Spanish and similar)",
+        help=help_text("run_site.semicolons", language),
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def help_language(argv: Sequence[str] | None) -> str:
+    """The language for --help: the named site file's, if one is given and its
+    language can be read; otherwise English."""
+    scan = argparse.ArgumentParser(add_help=False)
+    scan.add_argument("site_file", nargs="?")
+    scan.add_argument("--prices")
+    scan.add_argument("--out")
+    scan.add_argument("--semicolons", action="store_true")
+    known, _ = scan.parse_known_args(argv)
+    return error_language(known.site_file) if known.site_file else "en"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser(help_language(argv)).parse_args(argv)
 
     try:
         site = read_site(args.site_file)
