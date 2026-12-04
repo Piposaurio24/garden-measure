@@ -220,3 +220,44 @@ def test_bom_csv_file_with_semicolons(tmp_path):
 def test_bad_delimiter_is_an_error(tmp_path):
     with pytest.raises(ValueError, match="Delimiter"):
         write_heads_csv(tmp_path / "heads.csv", ZONES, delimiter="\t")
+
+
+def read_csv(path, delimiter):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.reader(file, delimiter=delimiter))
+
+
+def test_heads_csv_in_spanish(tmp_path):
+    # Spanish column names; the rows themselves are numbers, same as English
+    path = write_heads_csv(tmp_path / "heads.csv", ZONES, ";", "es")
+    rows = read_csv(path, ";")
+    assert rows[0] == [
+        "zona",
+        "aspersor",
+        "x_m",
+        "y_m",
+        "arco_grados",
+        "caudal_lpm",
+        "presión_requerida_kpa",
+    ]
+    assert rows[1:] == head_rows(ZONES, ";")
+
+
+def test_bom_csv_in_spanish(tmp_path):
+    path = write_bom_csv(tmp_path / "bom.csv", BOM, TOTALS, ";", "es")
+    rows = read_csv(path, ";")
+    assert rows[0] == [
+        "código",
+        "descripción",
+        "cantidad",
+        "unidad",
+        "precio_unitario",
+        "total",
+    ]
+    assert rows[1] == ["HEAD", "Spray head", "9", "unid.", "8,50", "76,50"]
+    assert rows[-1] == ["", "Total", "", "", "", "776,52"]
+
+
+def test_csv_unknown_language_is_an_error(tmp_path):
+    with pytest.raises(ValueError, match="'fr' is not available; use one of en, es"):
+        write_heads_csv(tmp_path / "heads.csv", ZONES, language="fr")

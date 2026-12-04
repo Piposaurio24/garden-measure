@@ -223,3 +223,8 @@ def test_spanish_site_writes_spanish_csv_totals(tmp_path):
     assert "LABOUR-INSTALL;Installation labour;60;m²;2,75;165,00" in bom
     assert ";Total;;;;597,01" in bom
     assert "Tax" not in bom
+    assert bom.startswith("código;descripción;cantidad;unidad;precio_unitario;total")
+    heads = (out / "heads.csv").read_text(encoding="utf-8-sig")
+    assert heads.startswith(
+        "zona;aspersor;x_m;y_m;arco_grados;caudal_lpm;presión_requerida_kpa"
+    )

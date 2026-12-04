@@ -4,12 +4,14 @@ With delimiter "," numbers use a decimal point (1234.50). With ";" they use a
 decimal comma (1234,50), which Excel in Spanish and many other locales opens
 straight into columns.
 
-The bill of materials follows the quote's language: units are written as on
+Both files follow the quote's language ("en" or "es"): column names are in
+that language (COLUMNS), and in the bill of materials units are written as on
 the quote ("m²"; "unid." for "each" in Spanish) and the subtotal, tax and
-total rows use the quote's labels ("IVA (21 %)" in Spanish). Column names,
-item codes and descriptions stay as they are.
+total rows use the quote's labels ("IVA (21 %)" in Spanish). Item codes and
+descriptions stay as they are in the price list.
 
-Files are UTF-8 with a byte-order mark, so Excel shows accents and ² correctly. Numbers have no thousands separators.
+Files are UTF-8 with a byte-order mark, so Excel shows accents and ² correctly.
+Numbers have no thousands separators.
 
 Takes results from irrigation (zones) and quote (bill of materials, totals);
 it writes them and does not recompute them.
@@ -24,8 +26,44 @@ from prototype.irrigation.zones import Zone
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
 from prototype.quote.pdf_quote import total_labels, unit_label
 
-HEAD_COLUMNS = ("zone", "head", "x_m", "y_m", "arc_deg", "flow_lpm", "required_kpa")
-BOM_COLUMNS = ("code", "description", "quantity", "unit", "unit_price", "total")
+# Column names per language. Units stay in the names (x_m, caudal_lpm, ...).
+COLUMNS = {
+    "en": {
+        "heads": ("zone", "head", "x_m", "y_m", "arc_deg", "flow_lpm", "required_kpa"),
+        "bom": ("code", "description", "quantity", "unit", "unit_price", "total"),
+    },
+    "es": {
+        "heads": (
+            "zona",
+            "aspersor",
+            "x_m",
+            "y_m",
+            "arco_grados",
+            "caudal_lpm",
+            "presión_requerida_kpa",
+        ),
+        "bom": (
+            "código",
+            "descripción",
+            "cantidad",
+            "unidad",
+            "precio_unitario",
+            "total",
+        ),
+    },
+}
+HEAD_COLUMNS = COLUMNS["en"]["heads"]
+BOM_COLUMNS = COLUMNS["en"]["bom"]
+
+
+def column_names(table: str, language: str = "en") -> tuple[str, ...]:
+    """Column names for table ("heads" or "bom") in language ("en" or "es")."""
+    if language not in COLUMNS:
+        raise ValueError(
+            f"CSV language '{language}' is not available; use one of "
+            f"{', '.join(COLUMNS)}."
+        )
+    return COLUMNS[language][table]
 
 
 def format_number(value: float | Decimal, decimals: int, delimiter: str) -> str:
@@ -95,10 +133,14 @@ def bom_rows(
 
 
 def write_heads_csv(
-    path: str | Path, zones: Sequence[Zone], delimiter: str = ","
+    path: str | Path,
+    zones: Sequence[Zone],
+    delimiter: str = ",",
+    language: str = "en",
 ) -> Path:
-    """Write the head schedule (HEAD_COLUMNS) and return the path."""
-    return _write(path, HEAD_COLUMNS, head_rows(zones, delimiter), delimiter)
+    """Write the head schedule, with column names in language, and return the path."""
+    header = column_names("heads", language)
+    return _write(path, header, head_rows(zones, delimiter), delimiter)
 
 
 def write_bom_csv(
@@ -108,9 +150,10 @@ def write_bom_csv(
     delimiter: str = ",",
     language: str = "en",
 ) -> Path:
-    """Write the bill of materials with its totals (BOM_COLUMNS) and return the path."""
+    """Write the bill of materials with its totals, in language, and return the path."""
+    header = column_names("bom", language)
     rows = bom_rows(bom, totals, delimiter, language)
-    return _write(path, BOM_COLUMNS, rows, delimiter)
+    return _write(path, header, rows, delimiter)
 
 
 def _write(
