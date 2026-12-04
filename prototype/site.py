@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from prototype.irrigation.heads import HeadType
+from prototype.messages import InputError
 from prototype.quote.bom import DEFAULT_PIPE_WASTE_PERCENT, Materials
 from prototype.quote.cuit import normalise_cuit
 from prototype.quote.pdf_quote import LABELS, QuoteDetails
@@ -96,8 +97,8 @@ def read_site(path: str | Path) -> Site:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as error:
-        raise ValueError(
-            f"Not valid JSON: {error.msg} at line {error.lineno}, column {error.colno}."
+        raise InputError(
+            "json_invalid", detail=error.msg, line=error.lineno, column=error.colno
         ) from None
     root = _Section(data, "")
 
@@ -111,7 +112,7 @@ def read_site(path: str | Path) -> Site:
         for i, c in enumerate(root.items("boundary"))
     )
     if len(boundary) < 3:
-        raise ValueError(f"boundary: needs at least 3 corners, got {len(boundary)}.")
+        raise InputError("boundary_corners", count=len(boundary))
 
     s = root.section("water_source")
     source = WaterSource(
@@ -142,7 +143,7 @@ def read_site(path: str | Path) -> Site:
         for i, a in enumerate(root.items("areas"))
     )
     if not areas:
-        raise ValueError("areas: needs at least one lawn area.")
+        raise InputError("no_areas")
     _require_apart(areas)
 
     p = root.section("pipe")
@@ -165,9 +166,7 @@ def read_site(path: str | Path) -> Site:
     try:
         issue_date = date.fromisoformat(issue_text)
     except ValueError:
-        raise ValueError(
-            f"quote.issue_date: '{issue_text}' is not a date like 2026-12-04."
-        ) from None
+        raise InputError("bad_date", text=issue_text) from None
     quote = QuoteDetails(
         business_name=q.text("business_name"),
         customer_name=q.text("customer_name"),
@@ -204,8 +203,8 @@ def _cuit(quote: "_Section") -> str | None:
         return None
     try:
         return normalise_cuit(text)
-    except ValueError as error:
-        raise ValueError(f"quote.cuit: {error}") from None
+    except InputError as error:
+        raise InputError("field_error", where="quote.cuit", detail=error) from None
 
 
 def _logo(quote: "_Section", site_folder: Path) -> Path | None:
@@ -214,17 +213,14 @@ def _logo(quote: "_Section", site_folder: Path) -> Path | None:
         return None
     logo = site_folder / text
     if not logo.is_file():
-        raise ValueError(f"quote.logo: file not found: {logo}")
+        raise InputError("logo_field_missing", path=logo)
     return logo
 
 
 def _language(quote: "_Section") -> str:
     language = quote.text("language", default="en").lower()
     if language not in LABELS:
-        raise ValueError(
-            f"quote.language: '{language}' is not available; use one of "
-            f"{', '.join(LABELS)}."
-        )
+        raise InputError("site_language", language=language, options=", ".join(LABELS))
     return language
 
 
@@ -239,11 +235,7 @@ def _require_apart(areas: tuple[LawnArea, ...]) -> None:
                 or b.y_m + b.length_m < a.y_m
             )
             if not apart:
-                raise ValueError(
-                    f"areas: '{a.name}' and '{b.name}' touch or overlap. Heads would "
-                    "double up where they meet: leave a gap (a path or bed) between "
-                    "them, or make them one rectangle."
-                )
+                raise InputError("areas_touch", a=a.name, b=b.name)
 
 
 _MISSING = object()
@@ -253,12 +245,15 @@ class _Section:
     """A JSON object with its path in the file, for error messages.
 
     A wrong type in the file is bad input like any other, so it raises
-    ValueError (not TypeError): callers catch one error type for a bad file.
+    InputError, a ValueError (not TypeError): callers catch one error type for
+    a bad file, with its message in English or Spanish.
     """
 
     def __init__(self, data: Any, path: str) -> None:
         if not isinstance(data, dict):
-            raise ValueError(f"{path or 'The file'}: expected an object {{...}}.")  # noqa: TRY004
+            if not path:
+                raise InputError("file_not_object")
+            raise InputError("expected_object", where=path)
         self.data = data
         self.path = path
 
@@ -270,7 +265,7 @@ class _Section:
         if key in self.data and self.data[key] is not None:
             return True
         if default is _MISSING:
-            raise ValueError(f"{self._where(key)}: missing.")
+            raise InputError("field_missing", where=self._where(key))
         return False
 
     def _value(self, key: str, default: Any) -> Any:
@@ -282,7 +277,7 @@ class _Section:
     def items(self, key: str) -> list["_Section"]:
         value = self._value(key, _MISSING)
         if not isinstance(value, list):
-            raise ValueError(f"{self._where(key)}: expected a list [...].")  # noqa: TRY004
+            raise InputError("expected_list", where=self._where(key))
         return [_Section(v, f"{self._where(key)}[{i}]") for i, v in enumerate(value)]
 
     def text(self, key: str, default: Any = _MISSING) -> Any:
@@ -290,13 +285,13 @@ class _Section:
             return default
         value = self.data[key]
         if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"{self._where(key)}: expected text, got {value!r}.")
+            raise InputError("expected_text", where=self._where(key), value=value)
         return value.strip()
 
     def text_list(self, key: str) -> list[str]:
         value = self._value(key, [])
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-            raise ValueError(f"{self._where(key)}: expected a list of text lines.")
+            raise InputError("expected_text_list", where=self._where(key))
         return value
 
     def number(
@@ -312,11 +307,11 @@ class _Section:
         value = self.data[key]
         # bool is a kind of int in Python; true/false is never a measurement
         if isinstance(value, bool) or not isinstance(value, int | float):
-            raise ValueError(f"{self._where(key)}: expected a number, got {value!r}.")  # noqa: TRY004
+            raise InputError("expected_number", where=self._where(key), value=value)
         if positive and value <= 0:
-            raise ValueError(f"{self._where(key)}: must be more than 0, got {value}.")
+            raise InputError("not_positive", where=self._where(key), value=value)
         if minimum is not None and value < minimum:
-            raise ValueError(
-                f"{self._where(key)}: must be {minimum} or more, got {value}."
+            raise InputError(
+                "below_minimum", where=self._where(key), minimum=minimum, value=value
             )
         return float(value)

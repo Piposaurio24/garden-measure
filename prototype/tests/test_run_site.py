@@ -276,3 +276,82 @@ def test_spanish_warning_and_file_list(tmp_path, capsys):
     assert "ATENCIÓN: la(s) zona(s) 1" in output
     assert "Archivos generados:" in output
     assert "Files written" not in output
+
+
+# --- error messages ---
+
+
+def run_with_site_text(tmp_path, capsys, text, prices=PRICES_FILE):
+    site_file = tmp_path / "site.json"
+    site_file.write_text(text, encoding="utf-8")
+    code = main([str(site_file), "--prices", str(prices), "--out", str(tmp_path / "o")])
+    return code, capsys.readouterr().err
+
+
+def site_text(**changes) -> str:
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    for path, value in changes.items():
+        section, key = path.split("__")
+        data[section][key] = value
+    return json.dumps(data)
+
+
+def test_spanish_site_gives_spanish_field_errors(tmp_path, capsys):
+    text = site_text(quote__language="es", head__radius_m=0)
+    code, err = run_with_site_text(tmp_path, capsys, text)
+    assert code == 1
+    assert err.strip() == "Error: head.radius_m: debe ser mayor que 0; es 0."
+
+
+def test_spanish_site_gives_spanish_price_list_errors(tmp_path, capsys):
+    text = site_text(quote__language="es", materials__valve_code="NO-EXISTE")
+    code, err = run_with_site_text(tmp_path, capsys, text)
+    assert code == 1
+    assert "No hay ningún ítem con código 'NO-EXISTE' en la lista de precios." in err
+
+
+def test_spanish_missing_price_file(tmp_path, capsys):
+    missing = tmp_path / "no-prices.csv"
+    code, err = run_with_site_text(
+        tmp_path, capsys, site_text(quote__language="es"), prices=missing
+    )
+    assert code == 1
+    assert err.strip() == f"Error: No se encontró el archivo: {missing}"
+
+
+def test_english_site_gives_english_errors(tmp_path, capsys):
+    _code, err = run_with_site_text(tmp_path, capsys, site_text(head__radius_m=0))
+    assert err.strip() == "Error: head.radius_m: must be more than 0, got 0."
+
+
+def test_broken_json_falls_back_to_english(tmp_path, capsys):
+    # The language cannot be read from a file that is not JSON
+    code, err = run_with_site_text(tmp_path, capsys, '{"quote": {"language": "es"},}')
+    assert code == 1
+    assert err.startswith("Error: Not valid JSON:")
+
+
+def test_missing_site_file_is_english(tmp_path, capsys):
+    missing = tmp_path / "nope.json"
+    code = main([str(missing), "--prices", str(PRICES_FILE)])
+    assert code == 1
+    assert capsys.readouterr().err.strip() == f"Error: File not found: {missing}"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"quote": {"language": "es"}}',  # language readable, everything else missing
+        '{"quote": {"language": "ES"}, "name": 5}',
+    ],
+)
+def test_language_is_read_even_from_an_incomplete_site(tmp_path, capsys, text):
+    code, err = run_with_site_text(tmp_path, capsys, text)
+    assert code == 1
+    assert ": falta." in err or "se esperaba" in err
+
+
+def test_unknown_site_language_error_is_english(tmp_path, capsys):
+    # "pt" is not available, so the message about it is in English
+    _code, err = run_with_site_text(tmp_path, capsys, site_text(quote__language="pt"))
+    assert "quote.language: 'pt' is not available; use one of en, es." in err

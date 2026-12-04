@@ -29,6 +29,7 @@ from fpdf import FPDF
 from fpdf.errors import FPDFUnicodeEncodingException
 from PIL import Image, UnidentifiedImageError
 
+from prototype.messages import InputError
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
 from prototype.quote.cuit import normalise_cuit
 
@@ -219,9 +220,7 @@ def write_quote_pdf(
         _totals(pdf, totals, details, width)
         _footer(pdf, details, labels, width)
     except FPDFUnicodeEncodingException as error:
-        raise ValueError(
-            f"The quote contains a character the PDF font cannot show: {error}"
-        ) from None
+        raise InputError("font_character", detail=str(error)) from None
 
     path = Path(path)
     pdf.output(str(path))
@@ -232,7 +231,7 @@ def logo_size_mm(width_px: int, height_px: int) -> tuple[float, float]:
     """Width and height in mm for a logo of this many pixels: as large as fits in
     LOGO_MAX_WIDTH_MM x LOGO_MAX_HEIGHT_MM without changing its shape."""
     if width_px <= 0 or height_px <= 0:
-        raise ValueError(f"Logo has no size: {width_px} x {height_px} pixels.")
+        raise InputError("logo_no_size", width=width_px, height=height_px)
     scale = min(LOGO_MAX_WIDTH_MM / width_px, LOGO_MAX_HEIGHT_MM / height_px)
     return width_px * scale, height_px * scale
 
@@ -241,23 +240,20 @@ def _logo_pixels(path: Path) -> tuple[int, int]:
     try:
         with Image.open(path) as image:
             if image.format not in ("PNG", "JPEG"):
-                raise ValueError(
-                    f"Logo {path} is {image.format}; save it as PNG or JPG."
-                )
+                raise InputError("logo_format", path=path, image_format=image.format)
             return image.size
     except FileNotFoundError:
-        raise ValueError(f"Logo file not found: {path}") from None
+        raise InputError("logo_not_found", path=path) from None
     except UnidentifiedImageError:
-        raise ValueError(f"Logo {path} is not an image; use PNG or JPG.") from None
+        raise InputError("logo_not_image", path=path) from None
 
 
 def _labels(language: str) -> QuoteLabels:
     try:
         return LABELS[language]
     except KeyError:
-        raise ValueError(
-            f"Quote language '{language}' is not available; use one of "
-            f"{', '.join(LABELS)}."
+        raise InputError(
+            "quote_language", language=language, options=", ".join(LABELS)
         ) from None
 
 

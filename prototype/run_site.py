@@ -18,6 +18,7 @@ file only passes results from one to the next.
 """
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -32,6 +33,8 @@ from prototype.irrigation.heads import layout_rectangle
 from prototype.irrigation.pipe import PipeEstimate, ZonePipe, estimate_pipe
 from prototype.irrigation.pressure_check import RunCheck, check_run
 from prototype.irrigation.zones import Zone, bucket_test_flow_lpm, split_into_zones
+from prototype.messages import LANGUAGES as MESSAGE_LANGUAGES
+from prototype.messages import InputError
 from prototype.quote.bom import BillOfMaterials, QuoteTotals, build_bom, quote_totals
 from prototype.quote.pdf_quote import (
     format_fixed,
@@ -275,9 +278,8 @@ SUMMARY_TEXT = {
 def summary_text(language: str = "en") -> SummaryText:
     """The summary's fixed text in language ("en" or "es")."""
     if language not in SUMMARY_TEXT:
-        raise ValueError(
-            f"Summary language '{language}' is not available; use one of "
-            f"{', '.join(SUMMARY_TEXT)}."
+        raise InputError(
+            "summary_language", language=language, options=", ".join(SUMMARY_TEXT)
         )
     return SUMMARY_TEXT[language]
 
@@ -389,8 +391,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         out_dir = Path(args.out or Path("output") / Path(args.site_file).stem)
         files = write_outputs(design, out_dir, ";" if args.semicolons else ",")
     except (OSError, ValueError, KeyError) as error:
-        message = error.args[0] if isinstance(error, KeyError) else error
-        print(f"Error: {message}", file=sys.stderr)
+        language = error_language(args.site_file)
+        print(f"Error: {error_message(error, language)}", file=sys.stderr)
         return 1
 
     print(build_summary(design))
@@ -398,6 +400,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     for path in files:
         print(f"  {path}")
     return 0 if design.all_zones_ok else 2
+
+
+def error_language(site_file: str | Path) -> str:
+    """The language for error messages: the site file's quote language if it can
+    be read, even when the rest of the file is broken; otherwise English."""
+    try:
+        data = json.loads(Path(site_file).read_text(encoding="utf-8-sig"))
+        language = str(data["quote"]["language"]).strip().lower()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return "en"
+    return language if language in MESSAGE_LANGUAGES else "en"
+
+
+def error_message(error: Exception, language: str) -> str:
+    """The text to show for an error that stopped the command, in language."""
+    if isinstance(error, InputError):
+        return error.message(language)
+    if isinstance(error, FileNotFoundError):
+        problem = InputError("file_not_found", path=error.filename)
+    elif isinstance(error, PermissionError):
+        problem = InputError("no_permission", path=error.filename)
+    elif isinstance(error, OSError):
+        problem = InputError(
+            "file_problem", path=error.filename, detail=error.strerror or str(error)
+        )
+    else:  # not expected from bad input; show it as Python reports it
+        return str(error)
+    return problem.message(language)
 
 
 def _ground_plane(site: Site) -> Plane | None:

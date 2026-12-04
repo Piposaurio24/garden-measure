@@ -21,6 +21,7 @@ from ezdxf import units
 from prototype.geometry.measure import Point2D, distance_m
 from prototype.irrigation.pipe import PipeEstimate
 from prototype.irrigation.zones import Zone
+from prototype.messages import InputError
 
 HEAD_MARKER_RADIUS_M = 0.15
 SOURCE_MARKER_RADIUS_M = 0.3
@@ -57,11 +58,10 @@ def write_plan_dxf(
     estimate_pipe for the same zones, so they line up zone by zone.
     """
     if len(boundary_m) < 3:
-        raise ValueError(f"A boundary needs at least 3 points, got {len(boundary_m)}.")
+        raise InputError("boundary_too_few", count=len(boundary_m))
     if len(pipe.zones) != len(zones):
-        raise ValueError(
-            f"The pipe estimate has {len(pipe.zones)} zones but the design has "
-            f"{len(zones)}; estimate the pipe for these zones."
+        raise InputError(
+            "dxf_pipe_mismatch", pipe_zones=len(pipe.zones), zones=len(zones)
         )
 
     doc = ezdxf.new("R2010", units=units.M)

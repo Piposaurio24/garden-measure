@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from math import ceil
 
 from prototype.geometry.measure import Point2D
+from prototype.messages import InputError
 
 
 @dataclass(frozen=True)
@@ -23,11 +24,9 @@ class HeadType:
 
     def __post_init__(self) -> None:
         if self.radius_m <= 0:
-            raise ValueError(f"Throw radius must be positive, got {self.radius_m} m.")
+            raise InputError("radius_not_positive", radius=self.radius_m)
         if self.full_circle_flow_lpm <= 0:
-            raise ValueError(
-                f"Flow must be positive, got {self.full_circle_flow_lpm} L/min."
-            )
+            raise InputError("head_flow_not_positive", flow=self.full_circle_flow_lpm)
 
     def flow_lpm(self, arc_deg: float) -> float:
         """Flow for this head set to the given arc, in L/min (matched precipitation)."""
@@ -70,14 +69,14 @@ def precipitation_rate_mm_per_h(
     """
     _require_arc(arc_deg)
     if spacing_m <= 0 or row_spacing_m <= 0:
-        raise ValueError("Head spacings must be positive.")
+        raise InputError("spacing_not_positive")
     return 60 * flow_lpm * (360 / arc_deg) / (spacing_m * row_spacing_m)
 
 
 def run_time_minutes(depth_mm: float, precipitation_mm_per_h: float) -> float:
     """Minutes needed to apply depth_mm of water at a given precipitation rate."""
     if precipitation_mm_per_h <= 0:
-        raise ValueError("Precipitation rate must be positive.")
+        raise InputError("precipitation_not_positive")
     return depth_mm / precipitation_mm_per_h * 60
 
 
@@ -92,9 +91,7 @@ def layout_rectangle(
     reaches its neighbours. Corners get 90 deg arcs, edges 180, inside 360.
     """
     if width_m <= 0 or length_m <= 0:
-        raise ValueError(
-            f"Area must have positive width and length, got {width_m} x {length_m} m."
-        )
+        raise InputError("area_size_not_positive", width=width_m, length=length_m)
 
     columns = ceil(width_m / head.radius_m) + 1
     rows = ceil(length_m / head.radius_m) + 1
@@ -128,4 +125,4 @@ def layout_rectangle(
 
 def _require_arc(arc_deg: float) -> None:
     if not 0 < arc_deg <= 360:
-        raise ValueError(f"Arc must be between 0 and 360 degrees, got {arc_deg}.")
+        raise InputError("arc_out_of_range", arc=arc_deg)

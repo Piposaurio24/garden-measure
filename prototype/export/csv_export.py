@@ -23,6 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from prototype.irrigation.zones import Zone
+from prototype.messages import InputError
 from prototype.quote.bom import BillOfMaterials, QuoteTotals
 from prototype.quote.pdf_quote import total_labels, unit_label
 
@@ -59,10 +60,7 @@ BOM_COLUMNS = COLUMNS["en"]["bom"]
 def column_names(table: str, language: str = "en") -> tuple[str, ...]:
     """Column names for table ("heads" or "bom") in language ("en" or "es")."""
     if language not in COLUMNS:
-        raise ValueError(
-            f"CSV language '{language}' is not available; use one of "
-            f"{', '.join(COLUMNS)}."
-        )
+        raise InputError("csv_language", language=language, options=", ".join(COLUMNS))
     return COLUMNS[language][table]
 
 
@@ -160,7 +158,7 @@ def _write(
     path: str | Path, header: Sequence[str], rows: list[list[str]], delimiter: str
 ) -> Path:
     if delimiter not in (",", ";"):
-        raise ValueError(f'Delimiter must be "," or ";", got {delimiter!r}.')
+        raise InputError("delimiter", delimiter=delimiter)
     path = Path(path)
     with path.open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.writer(file, delimiter=delimiter)

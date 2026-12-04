@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from prototype.irrigation.zones import Zone
+from prototype.messages import InputError
 from prototype.quote.price_list import PriceItem, PriceList
 
 CENT = Decimal("0.01")
@@ -80,9 +81,9 @@ def build_bom(
     pipe_waste_percent: extra pipe for offcuts and bends, as a percentage.
     """
     if not zones:
-        raise ValueError("The design has no zones, so there is nothing to quote.")
+        raise InputError("no_zones")
     if pipe_length_m < 0 or area_m2 < 0 or pipe_waste_percent < 0:
-        raise ValueError("Pipe length, area and pipe waste cannot be negative.")
+        raise InputError("bom_negative")
 
     head_count = sum(len(zone.heads) for zone in zones)
     pipe_m = (
@@ -104,7 +105,7 @@ def build_bom(
 def quote_totals(bom: BillOfMaterials, tax_percent: float) -> QuoteTotals:
     """Subtotal, tax at tax_percent (e.g. 21 for 21 %) rounded to the cent, and total."""
     if tax_percent < 0:
-        raise ValueError(f"Tax cannot be negative, got {tax_percent} %.")
+        raise InputError("tax_negative", tax=tax_percent)
     rate = _decimal(tax_percent)
     subtotal = bom.subtotal
     tax = (subtotal * rate / 100).quantize(CENT, ROUND_HALF_UP)
@@ -114,10 +115,7 @@ def quote_totals(bom: BillOfMaterials, tax_percent: float) -> QuoteTotals:
 def _line(price_list: PriceList, code: str, unit: str, quantity: Decimal) -> BomLine:
     item = price_list[code]
     if item.unit != unit:
-        raise ValueError(
-            f"Item '{code}' is priced per {item.unit}, but this role needs "
-            f"a price per {unit}."
-        )
+        raise InputError("unit_mismatch", code=code, item_unit=item.unit, unit=unit)
     return BomLine(item, quantity)
 
 

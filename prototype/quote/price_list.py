@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from prototype.messages import InputError, InputKeyError
+
 UNITS = ("each", "m", "m2")
 _REQUIRED_COLUMNS = ("code", "description", "unit", "unit_price")
 
@@ -39,14 +41,14 @@ class PriceList:
         self._items: dict[str, PriceItem] = {}
         for item in items:
             if item.code in self._items:
-                raise ValueError(f"Item code '{item.code}' appears more than once.")
+                raise InputError("duplicate_code", code=item.code)
             self._items[item.code] = item
 
     def __getitem__(self, code: str) -> PriceItem:
         try:
             return self._items[code]
         except KeyError:
-            raise KeyError(f"No item with code '{code}' in the price list.") from None
+            raise InputKeyError("unknown_code", code=code) from None
 
     def __contains__(self, code: str) -> bool:
         return code in self._items
@@ -63,40 +65,40 @@ def read_price_list(path: str | Path) -> PriceList:
 
     reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
     if reader.fieldnames is None:
-        raise ValueError("The file is empty.")
+        raise InputError("file_empty")
     reader.fieldnames = [name.strip().lower() for name in reader.fieldnames]
     for required in _REQUIRED_COLUMNS:
         if required not in reader.fieldnames:
-            raise ValueError(
-                f"Missing column '{required}'. Found: {', '.join(reader.fieldnames)}."
+            raise InputError(
+                "missing_column", column=required, found=", ".join(reader.fieldnames)
             )
 
     items: list[PriceItem] = []
     for row in reader:
         if all(not (value or "").strip() for value in row.values()):
             continue  # blank line or a row of empty cells
-        where = f"line {reader.line_num}"
+        line = reader.line_num
         code = (row["code"] or "").strip()
         if not code:
-            raise ValueError(f"{where}: code is required.")
+            raise InputError("code_required", line=line)
         unit = (row["unit"] or "").strip().lower()
         if unit not in UNITS:
-            raise ValueError(
-                f"{where}: unit '{unit}' is not one of {', '.join(UNITS)}."
+            raise InputError(
+                "unit_unknown", line=line, unit=unit, options=", ".join(UNITS)
             )
-        price = _parse_price((row["unit_price"] or "").strip(), delimiter, where)
+        price = _parse_price((row["unit_price"] or "").strip(), delimiter, line)
         items.append(PriceItem(code, (row["description"] or "").strip(), unit, price))
     return PriceList(items)
 
 
-def _parse_price(raw: str, delimiter: str, where: str) -> Decimal:
+def _parse_price(raw: str, delimiter: str, line: int) -> Decimal:
     text = raw.replace(" ", "")
     if delimiter == ";":
         text = text.replace(".", "").replace(",", ".")
     try:
         price = Decimal(text)
     except InvalidOperation:
-        raise ValueError(f"{where}: unit_price '{raw}' is not a number.") from None
+        raise InputError("price_not_number", line=line, raw=raw) from None
     if not price.is_finite() or price < 0:
-        raise ValueError(f"{where}: unit_price must be zero or more, got '{raw}'.")
+        raise InputError("price_negative", line=line, raw=raw)
     return price

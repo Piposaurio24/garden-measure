@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from prototype.geometry.measure import Point2D, distance_m
 from prototype.irrigation.zones import Zone
+from prototype.messages import InputError
 
 Run = tuple[Point2D, Point2D]  # one straight length of pipe, start and end
 
@@ -66,7 +67,7 @@ def estimate_pipe(zones: Sequence[Zone], source_xy_m: Point2D) -> PipeEstimate:
     for zone in zones:
         points = [(h.x_m, h.y_m) for h in zone.heads]
         if not points:
-            raise ValueError("A zone has no heads.")
+            raise InputError("zone_no_heads")
         nearest = min(points, key=lambda p: distance_m(source_xy_m, p))
         estimates.append(
             ZonePipe(

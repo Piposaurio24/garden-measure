@@ -15,6 +15,7 @@ from math import atan2, degrees, hypot, sqrt
 import numpy as np
 
 from prototype.geometry.measure import Point3D
+from prototype.messages import InputError
 
 # Below this, the ground counts as level and has no direction of fall.
 _LEVEL_GRADIENT = 1e-12
@@ -63,15 +64,12 @@ def fit_plane(points: Sequence[Point3D]) -> Plane:
     plan; otherwise the tilt across that line cannot be known.
     """
     if len(points) < 3:
-        raise ValueError(f"A plane needs at least 3 points, got {len(points)}.")
+        raise InputError("plane_too_few", count=len(points))
     xyz = np.asarray(points, dtype=float)
     design = np.column_stack([xyz[:, 0], xyz[:, 1], np.ones(len(xyz))])
     coefficients, _, rank, _ = np.linalg.lstsq(design, xyz[:, 2], rcond=None)
     if rank < 3:
-        raise ValueError(
-            "The points lie on one straight line on the plan, so the slope "
-            "across that line is unknown. Measure at least one point off the line."
-        )
+        raise InputError("plane_in_line")
     a, b, c = (float(v) for v in coefficients)
     residuals = xyz[:, 2] - design @ coefficients
     return Plane(a, b, c, tuple(float(r) for r in residuals))

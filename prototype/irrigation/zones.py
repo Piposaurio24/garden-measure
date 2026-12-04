@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from prototype.irrigation.heads import PlacedHead
+from prototype.messages import InputError
 
 # Allows for floating-point rounding when a zone fills exactly to the limit.
 _TOLERANCE_LPM = 1e-9
@@ -30,7 +31,7 @@ class Zone:
 def bucket_test_flow_lpm(litres: float, seconds: float) -> float:
     """Supply flow from timing how long a bucket of known size takes to fill."""
     if litres <= 0 or seconds <= 0:
-        raise ValueError("Bucket size and fill time must both be positive.")
+        raise InputError("bucket_not_positive")
     return litres / seconds * 60
 
 
@@ -46,9 +47,8 @@ def split_into_zones(heads: Sequence[PlacedHead], max_flow_lpm: float) -> list[Z
     current_flow = 0.0
     for head in heads:
         if head.flow_lpm > max_flow_lpm + _TOLERANCE_LPM:
-            raise ValueError(
-                f"A head needs {head.flow_lpm:.1f} L/min but the supply gives only "
-                f"{max_flow_lpm:.1f} L/min."
+            raise InputError(
+                "head_exceeds_supply", head_flow=head.flow_lpm, supply=max_flow_lpm
             )
         if current and current_flow + head.flow_lpm > max_flow_lpm + _TOLERANCE_LPM:
             zones.append(Zone(tuple(current)))

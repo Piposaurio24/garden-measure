@@ -7,6 +7,8 @@ where z is height. Results are in metres, square metres, or percent.
 from collections.abc import Sequence
 from math import hypot
 
+from prototype.messages import InputError
+
 Point2D = tuple[float, float]
 Point3D = tuple[float, float, float]
 
@@ -49,10 +51,10 @@ def slope_percent(a: Point3D, b: Point3D) -> float:
     """
     run = distance_m((a[0], a[1]), (b[0], b[1]))
     if run == 0:
-        raise ValueError("Points are directly above each other; slope is undefined.")
+        raise InputError("slope_vertical")
     return abs(b[2] - a[2]) / run * 100
 
 
 def _require_polygon(polygon: Sequence[Point2D]) -> None:
     if len(polygon) < 3:
-        raise ValueError(f"A boundary needs at least 3 points, got {len(polygon)}.")
+        raise InputError("boundary_too_few", count=len(polygon))

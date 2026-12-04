@@ -6,6 +6,8 @@ flow in litres per minute, pressure in kPa, head in metres of water.
 
 from math import pi
 
+from prototype.messages import InputError
+
 WATER_KPA_PER_M = 9.80665  # pressure of 1 m of water: 1000 kg/m^3 * 9.80665 m/s^2
 
 # Typical Hazen-Williams C values for irrigation pipe, for reference.
@@ -23,15 +25,13 @@ def friction_loss_m(
     Valid for water at normal temperatures in full pipes.
     """
     if length_m < 0:
-        raise ValueError(f"Pipe length can't be negative, got {length_m} m.")
+        raise InputError("pipe_length_negative", length=length_m)
     if flow_lpm < 0:
-        raise ValueError(f"Flow can't be negative, got {flow_lpm} L/min.")
+        raise InputError("flow_negative", flow=flow_lpm)
     if inner_diameter_mm <= 0:
-        raise ValueError(
-            f"Inside diameter must be positive, got {inner_diameter_mm} mm."
-        )
+        raise InputError("diameter_not_positive", diameter=inner_diameter_mm)
     if c <= 0:
-        raise ValueError(f"Hazen-Williams C must be positive, got {c}.")
+        raise InputError("hazen_c_not_positive", c=c)
 
     flow_m3s = flow_lpm / 60_000
     diameter_m = inner_diameter_mm / 1000
@@ -41,9 +41,7 @@ def friction_loss_m(
 def velocity_m_per_s(flow_lpm: float, inner_diameter_mm: float) -> float:
     """Mean water speed in a full pipe, in metres per second."""
     if inner_diameter_mm <= 0:
-        raise ValueError(
-            f"Inside diameter must be positive, got {inner_diameter_mm} mm."
-        )
+        raise InputError("diameter_not_positive", diameter=inner_diameter_mm)
     radius_m = inner_diameter_mm / 2000
     return (flow_lpm / 60_000) / (pi * radius_m**2)
 
