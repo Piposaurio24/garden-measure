@@ -20,7 +20,7 @@ The step-by-step build plan is in `docs/build-guide.md` (13 steps). Follow it in
 | `data/sample-sites/` | Captured test gardens (JSON) |
 | `data/price-lists/` | Example price catalogs (CSV) |
 | `data/field-tests/` | Tape-measured gardens as CSV corner points, for `python -m prototype.field_test` |
-| `prototype/field_test.py` | Prints side lengths, slopes, perimeter, area and best-fit ground plane from a field-test CSV |
+| `prototype/field_test.py` | Prints side lengths, slopes, perimeter, area and best-fit ground plane from a field-test CSV (`--language es` for Spanish) |
 | `prototype/messages.py` | Error messages in English and Spanish; raise `InputError(code, **values)` for bad input |
 | `prototype/site.py` | Reads and checks a site JSON file (format in its docstring) |
 | `prototype/run_site.py` | End to end: site file + price list -> design, pressure check, quote PDF, DXF, CSVs in `output/` |

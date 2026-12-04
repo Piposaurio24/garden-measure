@@ -110,3 +110,80 @@ def test_report_ground_plane_needs_three_heights(tmp_path):
     text = "point,x_m,y_m,z_m\nA,0,0,1.0\nB,10,0,0.8\nC,10,5,\nD,0,5,\n"
     report = build_report(read_points(write(tmp_path, text)))
     assert "Ground plane: needs heights at 3 or more points" in report
+
+
+# --- Spanish ---
+
+
+def test_report_in_spanish_for_reference_rectangle(tmp_path):
+    # Same figures as the English report above, with Spanish words and commas
+    path = write(tmp_path, RECTANGLE_CSV)
+    report = build_report(read_points(path), name="garden.csv", language="es")
+    for line in [
+        "Jardín: garden.csv (4 puntos)",
+        "Perímetro: 30,00 m",
+        "Área: 50,00 m²",
+        "Desnivel: 0,20 m (más bajo B, más alto A)",
+        "Plano del terreno: pendiente 2,00 %, baja hacia 0° (0° = +x, 90° = +y)",
+    ]:
+        assert line in report, line
+    header, ab, bc, cd = report.splitlines()[2:6]
+    assert header.split() == ["Lado", "Longitud", "(m)", "Pendiente", "(%)"]
+    assert ab.split() == ["A", "->", "B", "10,00", "2,00", "baja"]
+    assert bc.split() == ["B", "->", "C", "5,00", "0,00", "plano"]
+    assert cd.split() == ["C", "->", "D", "10,00", "2,00", "sube"]
+
+
+def test_spanish_without_heights(tmp_path):
+    text = "x_m,y_m\n0,0\n6,0\n2,4\n"
+    report = build_report(read_points(write(tmp_path, text)), language="es")
+    assert report.startswith("3 puntos")
+    assert "Desnivel" not in report
+
+
+def test_spanish_plane_needs_three_heights(tmp_path):
+    text = "point,x_m,y_m,z_m\nA,0,0,1.0\nB,10,0,0.8\nC,10,5,\nD,0,5,\n"
+    report = build_report(read_points(write(tmp_path, text)), language="es")
+    assert "C -> D" in report and "sin altura" in report
+    assert "Plano del terreno: necesita alturas en 3 o más puntos" in report
+
+
+def test_main_in_spanish(tmp_path, capsys):
+    assert main([str(write(tmp_path, RECTANGLE_CSV)), "--language", "es"]) == 0
+    assert "Perímetro: 30,00 m" in capsys.readouterr().out
+
+
+def test_main_spanish_bad_number(tmp_path, capsys):
+    path = write(tmp_path, "x_m,y_m\n0,0\nseis,0\n2,4\n")
+    assert main([str(path), "--language", "es"]) == 1
+    assert capsys.readouterr().err.strip() == (
+        "Error: línea 3, columna x_m: 'seis' no es un número."
+    )
+
+
+def test_main_spanish_missing_xy(tmp_path, capsys):
+    path = write(tmp_path, "point,x_m,y_m\nA,0,0\nB,,0\nC,2,4\n")
+    assert main([str(path), "--language", "es"]) == 1
+    assert "línea 3: x_m e y_m son obligatorios." in capsys.readouterr().err
+
+
+def test_main_spanish_missing_file(tmp_path, capsys):
+    missing = tmp_path / "nope.csv"
+    assert main([str(missing), "--language", "es"]) == 1
+    assert (
+        capsys.readouterr().err.strip()
+        == f"Error: No se encontró el archivo: {missing}"
+    )
+
+
+def test_main_spanish_too_few_points(tmp_path, capsys):
+    # The geometry module's error also comes out in Spanish
+    path = write(tmp_path, "x_m,y_m\n0,0\n6,0\n")
+    assert main([str(path), "--language", "es"]) == 1
+    assert "Un contorno necesita al menos 3 puntos; tiene 2." in capsys.readouterr().err
+
+
+def test_unknown_language_is_refused(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        main([str(write(tmp_path, RECTANGLE_CSV)), "--language", "fr"])
+    assert "invalid choice: 'fr'" in capsys.readouterr().err

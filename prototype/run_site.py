@@ -34,7 +34,7 @@ from prototype.irrigation.pipe import PipeEstimate, ZonePipe, estimate_pipe
 from prototype.irrigation.pressure_check import RunCheck, check_run
 from prototype.irrigation.zones import Zone, bucket_test_flow_lpm, split_into_zones
 from prototype.messages import LANGUAGES as MESSAGE_LANGUAGES
-from prototype.messages import InputError
+from prototype.messages import InputError, error_message
 from prototype.quote.bom import BillOfMaterials, QuoteTotals, build_bom, quote_totals
 from prototype.quote.pdf_quote import (
     format_fixed,
@@ -411,23 +411,6 @@ def error_language(site_file: str | Path) -> str:
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return "en"
     return language if language in MESSAGE_LANGUAGES else "en"
-
-
-def error_message(error: Exception, language: str) -> str:
-    """The text to show for an error that stopped the command, in language."""
-    if isinstance(error, InputError):
-        return error.message(language)
-    if isinstance(error, FileNotFoundError):
-        problem = InputError("file_not_found", path=error.filename)
-    elif isinstance(error, PermissionError):
-        problem = InputError("no_permission", path=error.filename)
-    elif isinstance(error, OSError):
-        problem = InputError(
-            "file_problem", path=error.filename, detail=error.strerror or str(error)
-        )
-    else:  # not expected from bad input; show it as Python reports it
-        return str(error)
-    return problem.message(language)
 
 
 def _ground_plane(site: Site) -> Plane | None:

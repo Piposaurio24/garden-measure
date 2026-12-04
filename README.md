@@ -22,6 +22,7 @@ format), save them as a CSV in `data/field-tests/`, then run:
 python -m prototype.field_test data/field-tests/example-garden.csv
 ```
 Compare each side length with the tape and log the results in `docs/accuracy-log.csv`.
+Add `--language es` for the report and any errors in Spanish.
 
 ## Design and quote a garden
 Describe the garden in a site file (see `data/sample-sites/example-garden.json`;

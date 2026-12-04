@@ -331,6 +331,15 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Could not read or write {path}: {detail}",
         "es": "No se pudo leer o escribir {path}: {detail}",
     },
+    # --- field_test ---
+    "field_not_number": {
+        "en": "line {line}, column {column}: '{raw}' is not a number.",
+        "es": "línea {line}, columna {column}: '{raw}' no es un número.",
+    },
+    "field_xy_required": {
+        "en": "line {line}: x_m and y_m are both required.",
+        "es": "línea {line}: x_m e y_m son obligatorios.",
+    },
 }
 
 
@@ -381,3 +390,24 @@ class _Formatter(string.Formatter):
         if self.language == "es" and is_number:
             text = text.replace(".", ",")
         return text
+
+
+def error_message(error: Exception, language: str = "en") -> str:
+    """The text to show for an error that stopped a command, in language.
+
+    InputErrors use their own message; file problems (missing file, no
+    permission) get a plain message; anything else is shown as Python reports it.
+    """
+    if isinstance(error, InputError):
+        return error.message(language)
+    if isinstance(error, FileNotFoundError):
+        problem = InputError("file_not_found", path=error.filename)
+    elif isinstance(error, PermissionError):
+        problem = InputError("no_permission", path=error.filename)
+    elif isinstance(error, OSError):
+        problem = InputError(
+            "file_problem", path=error.filename, detail=error.strerror or str(error)
+        )
+    else:  # not expected from bad input
+        return str(error)
+    return problem.message(language)
