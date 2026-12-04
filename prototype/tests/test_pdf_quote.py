@@ -20,6 +20,7 @@ from prototype.quote.bom import build_bom, quote_totals
 from prototype.quote.pdf_quote import (
     QuoteDetails,
     format_date,
+    format_fixed,
     format_money,
     format_percent,
     format_quantity,
@@ -301,3 +302,10 @@ def test_total_labels():
 def test_unit_label():
     assert [unit_label(u) for u in ("each", "m", "m2")] == ["each", "m", "m²"]
     assert [unit_label(u, "es") for u in ("each", "m", "m2")] == ["unid.", "m", "m²"]
+
+
+def test_format_fixed():
+    assert format_fixed(64, 2) == "64.00"
+    assert format_fixed(64, 2, "es") == "64,00"
+    assert format_fixed(1234.5, 1, "es") == "1234,5"  # no thousands separator
+    assert format_fixed(282.52, 0) == "283"

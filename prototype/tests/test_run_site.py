@@ -228,3 +228,51 @@ def test_spanish_site_writes_spanish_csv_totals(tmp_path):
     assert heads.startswith(
         "zona;aspersor;x_m;y_m;arco_grados;caudal_lpm;presión_requerida_kpa"
     )
+
+
+def spanish_site_file(tmp_path, **pipe):
+    data = json.loads(SITE_FILE.read_text(encoding="utf-8"))
+    data["quote"]["language"] = "es"
+    data["pipe"].update(pipe)
+    site_file = tmp_path / "es.json"
+    site_file.write_text(json.dumps(data), encoding="utf-8")
+    return site_file
+
+
+def test_summary_in_spanish(tmp_path):
+    # Same figures as worked above, written with decimal commas
+    site_file = spanish_site_file(tmp_path)
+    summary = build_summary(
+        design_site(read_site(site_file), read_price_list(PRICES_FILE))
+    )
+    for line in [
+        "Obra: Example garden",
+        "Jardín: 64,00 m², perímetro 40,00 m",
+        "Terreno: pendiente 2,24 %, baja hacia 297°",
+        "Suministro de agua: 20,0 L/min a 300 kPa",
+        "Regado: 60,00 m² en 2 área(s) de césped, 10 aspersores, 2 zonas",
+        (
+            "Caño: 40,0 m (35,0 m entre aspersores, 5,0 m de alimentación); "
+            "44 m con desperdicio"
+        ),
+        "Total del presupuesto: $ 597,01 (subtotal $ 493,40 + IVA 21 % $ 103,61)",
+    ]:
+        assert line in summary, line
+    # Zone 1: 20,0 L/min, 22,0 m, rise 0,08 m, 283 kPa, 1,06 m/s
+    zone1 = next(row for row in summary.splitlines() if row.startswith("1 "))
+    assert zone1.split()[-6:] == ["20,0", "22,0", "0,08", "283", "1,06", "OK"]
+    assert "Quote total" not in summary
+
+
+def test_spanish_warning_and_file_list(tmp_path, capsys):
+    # 10 mm bore: zone 1 at 4,24 m/s (see test_failing_zone_warns_and_exits_2)
+    site_file = spanish_site_file(tmp_path, inner_diameter_mm=10)
+    code = main(
+        [str(site_file), "--prices", str(PRICES_FILE), "--out", str(tmp_path / "o")]
+    )
+    output = capsys.readouterr().out
+    assert code == 2
+    assert "VELOCIDAD ALTA" in output
+    assert "ATENCIÓN: la(s) zona(s) 1" in output
+    assert "Archivos generados:" in output
+    assert "Files written" not in output

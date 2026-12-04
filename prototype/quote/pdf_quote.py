@@ -142,6 +142,12 @@ def format_percent(percent: Decimal, language: str = "en") -> str:
     return f"{_localise(text, language)} %"
 
 
+def format_fixed(value: float, decimals: int, language: str = "en") -> str:
+    """A plain number with fixed decimals, no thousands separators:
+    64.00 in English, 64,00 in Spanish."""
+    return _localise(f"{value:.{decimals}f}", language)
+
+
 def format_date(day: date, language: str = "en") -> str:
     """2026-12-04 in English; 04/12/2026 (day/month/year) in Spanish."""
     return day.strftime("%d/%m/%Y") if _labels(language).day_first else day.isoformat()

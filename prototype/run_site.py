@@ -21,6 +21,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 from prototype.export.csv_export import write_bom_csv, write_heads_csv
@@ -32,7 +33,13 @@ from prototype.irrigation.pipe import PipeEstimate, ZonePipe, estimate_pipe
 from prototype.irrigation.pressure_check import RunCheck, check_run
 from prototype.irrigation.zones import Zone, bucket_test_flow_lpm, split_into_zones
 from prototype.quote.bom import BillOfMaterials, QuoteTotals, build_bom, quote_totals
-from prototype.quote.pdf_quote import format_money, format_percent, write_quote_pdf
+from prototype.quote.pdf_quote import (
+    format_fixed,
+    format_money,
+    format_percent,
+    format_quantity,
+    write_quote_pdf,
+)
 from prototype.quote.price_list import PriceList, read_price_list
 from prototype.site import Site, read_site
 
@@ -160,71 +167,200 @@ def write_outputs(
     ]
 
 
+@dataclass(frozen=True)
+class SummaryText:
+    """Every piece of fixed text in the printed summary, in one language."""
+
+    site: str
+    garden: str
+    no_ground: str
+    ground: str
+    level: str
+    falls_toward: str
+    supply: str
+    watered: str
+    columns: tuple[
+        str, ...
+    ]  # zone, area, heads, L/min, pipe, rise, end kPa, m/s, check
+    ok: str
+    low_pressure: str
+    too_fast: str
+    pipe: str
+    quote_total: str
+    warning: str
+    files_written: str
+
+
+SUMMARY_TEXT = {
+    "en": SummaryText(
+        site="Site: {name}",
+        garden="Garden: {area} m², perimeter {perimeter} m",
+        no_ground="Ground: fewer than 3 corner heights; pressure check assumes level ground",
+        ground="Ground: slope {slope} %, {falls}",
+        level="level",
+        falls_toward="falls toward {direction}°",
+        supply="Water supply: {flow} L/min at {pressure} kPa",
+        watered=(
+            "Watered: {area} m² in {areas} lawn area(s), {heads} heads, {zones} zones"
+        ),
+        columns=(
+            "Zone",
+            "Area",
+            "Heads",
+            "L/min",
+            "Pipe m",
+            "Rise m",
+            "End kPa",
+            "m/s",
+            "Check",
+        ),
+        ok="OK",
+        low_pressure="LOW PRESSURE ({margin} kPa)",
+        too_fast="TOO FAST",
+        pipe=(
+            "Pipe: {total} m ({lateral} m between heads, {supply} m supply); "
+            "{ordered} m with waste"
+        ),
+        quote_total="Quote total: {total} (subtotal {subtotal} + tax {percent} {tax})",
+        warning=(
+            "WARNING: zone(s) {zones} fail the check. Fix the design "
+            "(bigger pipe, fewer heads per zone) before sending this quote."
+        ),
+        files_written="Files written:",
+    ),
+    "es": SummaryText(
+        site="Obra: {name}",
+        garden="Jardín: {area} m², perímetro {perimeter} m",
+        no_ground=(
+            "Terreno: menos de 3 esquinas con altura; la verificación de presión "
+            "supone terreno plano"
+        ),
+        ground="Terreno: pendiente {slope} %, {falls}",
+        level="plano",
+        falls_toward="baja hacia {direction}°",
+        supply="Suministro de agua: {flow} L/min a {pressure} kPa",
+        watered=(
+            "Regado: {area} m² en {areas} área(s) de césped, {heads} aspersores, "
+            "{zones} zonas"
+        ),
+        columns=(
+            "Zona",
+            "Área",
+            "Asp.",
+            "L/min",
+            "Caño m",
+            "Desn. m",
+            "kPa fin.",
+            "m/s",
+            "Estado",
+        ),
+        ok="OK",
+        low_pressure="PRESIÓN BAJA ({margin} kPa)",
+        too_fast="VELOCIDAD ALTA",
+        pipe=(
+            "Caño: {total} m ({lateral} m entre aspersores, {supply} m de "
+            "alimentación); {ordered} m con desperdicio"
+        ),
+        quote_total="Total del presupuesto: {total} (subtotal {subtotal} + IVA {percent} {tax})",
+        warning=(
+            "ATENCIÓN: la(s) zona(s) {zones} no pasan la verificación. Corregir el "
+            "diseño (caño más grande, menos aspersores por zona) antes de enviar "
+            "este presupuesto."
+        ),
+        files_written="Archivos generados:",
+    ),
+}
+
+
+def summary_text(language: str = "en") -> SummaryText:
+    """The summary's fixed text in language ("en" or "es")."""
+    if language not in SUMMARY_TEXT:
+        raise ValueError(
+            f"Summary language '{language}' is not available; use one of "
+            f"{', '.join(SUMMARY_TEXT)}."
+        )
+    return SUMMARY_TEXT[language]
+
+
 def build_summary(design: SiteDesign) -> str:
-    """The design's key figures as printable text."""
+    """The design's key figures as printable text, in the quote's language."""
     site = design.site
+    language = site.quote.language
+    text = summary_text(language)
+
+    def fixed(value: float, decimals: int) -> str:
+        return format_fixed(value, decimals, language)
+
+    def money(amount: Decimal) -> str:
+        return format_money(amount, site.quote.currency, language)
+
     out = [
-        f"Site: {site.name}",
-        f"Garden: {design.garden_area_m2:.2f} m², perimeter {design.garden_perimeter_m:.2f} m",
+        text.site.format(name=site.name),
+        text.garden.format(
+            area=fixed(design.garden_area_m2, 2),
+            perimeter=fixed(design.garden_perimeter_m, 2),
+        ),
     ]
     if design.plane is None:
-        out.append(
-            "Ground: fewer than 3 corner heights; pressure check assumes level ground"
-        )
+        out.append(text.no_ground)
     else:
         direction = design.plane.downhill_direction_deg
         falls = (
-            "level" if direction is None else f"falls toward {round(direction) % 360}°"
+            text.level
+            if direction is None
+            else text.falls_toward.format(direction=round(direction) % 360)
         )
-        out.append(f"Ground: slope {design.plane.slope_percent:.2f} %, {falls}")
+        out.append(
+            text.ground.format(slope=fixed(design.plane.slope_percent, 2), falls=falls)
+        )
+    zone_h, area_h, heads_h, flow_h, pipe_h, rise_h, end_h, speed_h, check_h = (
+        text.columns
+    )
     out += [
-        (
-            f"Water supply: {design.supply_flow_lpm:.1f} L/min at "
-            f"{site.source.pressure_kpa:.0f} kPa"
+        text.supply.format(
+            flow=fixed(design.supply_flow_lpm, 1),
+            pressure=fixed(site.source.pressure_kpa, 0),
         ),
-        (
-            f"Watered: {design.watered_area_m2:.2f} m² in {len(site.areas)} lawn area(s), "
-            f"{design.head_count} heads, {len(design.zones)} zones"
+        text.watered.format(
+            area=fixed(design.watered_area_m2, 2),
+            areas=len(site.areas),
+            heads=design.head_count,
+            zones=len(design.zones),
         ),
         "",
         (
-            f"{'Zone':<6}{'Area':<16}{'Heads':>6}{'L/min':>8}{'Pipe m':>8}{'Rise m':>8}"
-            f"{'End kPa':>9}{'m/s':>6}  Check"
+            f"{zone_h:<6}{area_h:<16}{heads_h:>6}{flow_h:>8}{pipe_h:>8}{rise_h:>8}"
+            f"{end_h:>9}{speed_h:>6}  {check_h}"
         ),
     ]
     for z in design.zones:
         out.append(
             f"{z.number:<6}{z.area_name[:15]:<16}{len(z.zone.heads):>6}"
-            f"{z.zone.flow_lpm:>8.1f}{z.pipe.total_m:>8.1f}{z.rise_m:>8.2f}"
-            f"{z.check.end_pressure_kpa:>9.0f}{z.check.velocity_m_per_s:>6.2f}"
-            f"  {_check_text(z.check)}"
+            f"{fixed(z.zone.flow_lpm, 1):>8}{fixed(z.pipe.total_m, 1):>8}"
+            f"{fixed(z.rise_m, 2):>8}{fixed(z.check.end_pressure_kpa, 0):>9}"
+            f"{fixed(z.check.velocity_m_per_s, 2):>6}  {_check_text(z.check, text)}"
         )
-    currency = site.quote.currency
     pipe_line = next(
         line for line in design.bom.lines if line.item.code == site.materials.pipe_code
     )
     out += [
         "",
-        (
-            f"Pipe: {design.pipe.total_m:.1f} m ({design.pipe.lateral_m:.1f} m between "
-            f"heads, {design.pipe.supply_m:.1f} m supply); {pipe_line.quantity} m with waste"
+        text.pipe.format(
+            total=fixed(design.pipe.total_m, 1),
+            lateral=fixed(design.pipe.lateral_m, 1),
+            supply=fixed(design.pipe.supply_m, 1),
+            ordered=format_quantity(pipe_line.quantity, language),
         ),
-        (
-            f"Quote total: {format_money(design.totals.total, currency)} "
-            f"(subtotal {format_money(design.totals.subtotal, currency)} + tax "
-            f"{format_percent(design.totals.tax_percent)} "
-            f"{format_money(design.totals.tax, currency)})"
+        text.quote_total.format(
+            total=money(design.totals.total),
+            subtotal=money(design.totals.subtotal),
+            percent=format_percent(design.totals.tax_percent, language),
+            tax=money(design.totals.tax),
         ),
     ]
     failing = [str(z.number) for z in design.zones if not z.check.ok]
     if failing:
-        out += [
-            "",
-            (
-                f"WARNING: zone(s) {', '.join(failing)} fail the check. Fix the design "
-                "(bigger pipe, fewer heads per zone) before sending this quote."
-            ),
-        ]
+        out += ["", text.warning.format(zones=", ".join(failing))]
     return "\n".join(out)
 
 
@@ -258,7 +394,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     print(build_summary(design))
-    print("\nFiles written:")
+    print("\n" + summary_text(site.quote.language).files_written)
     for path in files:
         print(f"  {path}")
     return 0 if design.all_zones_ok else 2
@@ -287,13 +423,13 @@ def _rise_m(zone: Zone, plane: Plane | None, source_z_m: float) -> float:
     return max(plane.height_at_m(h.x_m, h.y_m) for h in zone.heads) - source_z_m
 
 
-def _check_text(check: RunCheck) -> str:
+def _check_text(check: RunCheck, text: SummaryText) -> str:
     problems = []
     if not check.pressure_ok:
-        problems.append(f"LOW PRESSURE ({check.margin_kpa:.0f} kPa)")
+        problems.append(text.low_pressure.format(margin=f"{check.margin_kpa:.0f}"))
     if not check.velocity_ok:
-        problems.append("TOO FAST")
-    return ", ".join(problems) or "OK"
+        problems.append(text.too_fast)
+    return ", ".join(problems) or text.ok
 
 
 if __name__ == "__main__":
