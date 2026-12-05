@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
-from prototype.cli import help_text, make_parser
+from prototype.cli import first_positional, help_text, make_parser, parse_args
 from prototype.export.csv_export import write_bom_csv, write_heads_csv
 from prototype.export.dxf_export import write_plan_dxf
 from prototype.geometry.measure import perimeter_m, polygon_area_m2
@@ -384,19 +384,15 @@ def build_parser(language: str = "en") -> argparse.ArgumentParser:
 
 
 def help_language(argv: Sequence[str] | None) -> str:
-    """The language for --help: the named site file's, if one is given and its
-    language can be read; otherwise English."""
-    scan = argparse.ArgumentParser(add_help=False)
-    scan.add_argument("site_file", nargs="?")
-    scan.add_argument("--prices")
-    scan.add_argument("--out")
-    scan.add_argument("--semicolons", action="store_true")
-    known, _ = scan.parse_known_args(argv)
-    return error_language(known.site_file) if known.site_file else "en"
+    """The language for --help and command-line errors: the named site file's,
+    if one is given and its language can be read; otherwise English."""
+    site_file = first_positional(argv, value_options=("--prices", "--out"))
+    return error_language(site_file) if site_file else "en"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser(help_language(argv)).parse_args(argv)
+    language = help_language(argv)
+    args = parse_args(build_parser(language), argv, language)
 
     try:
         site = read_site(args.site_file)

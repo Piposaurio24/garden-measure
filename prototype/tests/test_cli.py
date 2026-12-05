@@ -3,13 +3,24 @@
 Expected texts are copied from the HELP_TEXT table.
 """
 
+import argparse
+import inspect
 import json
 from pathlib import Path
 
 import pytest
 
 from prototype import field_test, run_site
-from prototype.cli import HELP_TEXT, LANGUAGES, help_text, make_parser
+from prototype.cli import (
+    ARGPARSE_TEXT,
+    HELP_TEXT,
+    LANGUAGES,
+    first_positional,
+    help_text,
+    make_parser,
+    option_value,
+    parse_args,
+)
 
 ROOT = Path(__file__).parents[2]
 SITE_FILE = ROOT / "data" / "sample-sites" / "example-garden.json"
@@ -108,3 +119,120 @@ def test_field_test_help_in_spanish_either_order(argv, capsys):
         "Muestra las medidas de un jardín a partir de un CSV con sus esquinas." in text
     )
     assert "ruta del CSV de la prueba de campo" in text
+
+
+# --- argparse's own error messages ---
+
+
+def parse_error(main, argv, capsys) -> str:
+    with pytest.raises(SystemExit) as stopped:
+        main(argv)
+    assert stopped.value.code == 2  # argparse's exit code for a bad command line
+    return capsys.readouterr().err
+
+
+def test_every_argparse_message_still_exists_in_this_python():
+    # Keys must match argparse's English text exactly; if a Python update
+    # rewords one, its Spanish would silently stop being used.
+    source = inspect.getsource(argparse)
+    for message in ARGPARSE_TEXT["es"]:
+        # argparse writes some messages as two adjacent string literals, and
+        # its source has the two characters \n where the message has a newline
+        first_part = message.split("? ")[0].replace("\n", "\\n")
+        assert first_part in source, message
+
+
+def test_missing_required_option_in_spanish(tmp_path, capsys):
+    err = parse_error(run_site.main, [str(spanish_site(tmp_path))], capsys)
+    assert err.startswith("uso: ")
+    assert err.rstrip().endswith(
+        "error: faltan estos argumentos obligatorios: --prices"
+    )
+
+
+def test_option_without_its_value_in_spanish(tmp_path, capsys):
+    # The language scan must not stop on this mistake itself
+    err = parse_error(run_site.main, [str(spanish_site(tmp_path)), "--prices"], capsys)
+    assert err.startswith("uso: python")
+    assert "[-h] --prices PRICES" in err  # the real command's usage line
+    assert err.rstrip().endswith("error: argumento --prices: se esperaba un valor")
+
+
+def test_unrecognised_argument_in_spanish(tmp_path, capsys):
+    argv = ["garden.csv", "--language", "es", "--bogus"]
+    err = parse_error(field_test.main, argv, capsys)
+    assert err.rstrip().endswith("error: argumentos no reconocidos: --bogus")
+
+
+@pytest.mark.parametrize("language_args", [["--language=es"], ["--lang", "es"]])
+def test_language_option_spellings(language_args, capsys):
+    err = parse_error(field_test.main, ["garden.csv", *language_args, "--x"], capsys)
+    assert "argumentos no reconocidos: --x" in err
+
+
+def test_english_errors_are_unchanged(capsys):
+    err = parse_error(run_site.main, [], capsys)
+    assert err.startswith("usage: ")
+    assert err.rstrip().endswith(
+        "error: the following arguments are required: site_file, --prices"
+    )
+
+
+def test_unknown_language_value_is_refused_in_english(capsys):
+    # "esp" is not a language the tool has, so there is nothing to switch to
+    err = parse_error(field_test.main, ["g.csv", "--language", "esp"], capsys)
+    assert "argument --language: invalid choice: 'esp'" in err
+
+
+def test_argparse_is_left_as_it_was(tmp_path, capsys):
+    saved = argparse._, argparse.ngettext
+    parse_error(run_site.main, [str(spanish_site(tmp_path))], capsys)
+    assert (argparse._, argparse.ngettext) == saved
+    # and a plain parser afterwards is English again
+    with pytest.raises(SystemExit):
+        argparse.ArgumentParser().parse_args(["--nope"])
+    assert "unrecognized arguments: --nope" in capsys.readouterr().err
+
+
+def test_plural_message_in_spanish(capsys):
+    # argparse picks "expected %s arguments" (plural) for 2
+    parser = make_parser("field_test", "es")
+    parser.add_argument("--point", nargs=2)
+    with pytest.raises(SystemExit):
+        parse_args(parser, ["--point", "1"], "es")
+    assert "argumento --point: se esperaban 2 valores" in capsys.readouterr().err
+
+
+# --- scanning for the language without parsing ---
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--language", "es"], "es"),
+        (["--language=es"], "es"),
+        (["--lang", "es"], "es"),
+        (["--language", "en", "--language", "es"], "es"),  # last wins, as argparse
+        (["--language"], None),  # no value: nothing to read, and no failure
+        (["es"], None),
+        (["-l", "es"], None),  # not an abbreviation of --language
+    ],
+)
+def test_option_value(argv, expected):
+    assert option_value(argv, "--language") == expected
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["site.json", "--prices", "p.csv"], "site.json"),
+        (["--prices", "p.csv", "site.json"], "site.json"),
+        (["--prices=p.csv", "site.json"], "site.json"),
+        (["--pr", "p.csv", "site.json"], "site.json"),  # abbreviated option
+        (["--semicolons", "site.json"], "site.json"),  # option without a value
+        (["--prices"], None),
+        ([], None),
+    ],
+)
+def test_first_positional(argv, expected):
+    assert first_positional(argv, value_options=("--prices", "--out")) == expected

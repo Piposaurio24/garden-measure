@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from prototype.cli import help_text, make_parser
+from prototype.cli import help_text, make_parser, option_value, parse_args
 from prototype.geometry.measure import (
     distance_m,
     perimeter_m,
@@ -262,16 +262,16 @@ def build_parser(language: str = "en") -> argparse.ArgumentParser:
 
 
 def help_language(argv: Sequence[str] | None) -> str:
-    """The language for --help: the --language given, if it is available;
-    otherwise English. Read before --help is acted on, wherever it appears."""
-    scan = argparse.ArgumentParser(add_help=False)
-    scan.add_argument("--language")
-    known, _ = scan.parse_known_args(argv)
-    return known.language if known.language in LANGUAGES else "en"
+    """The language for --help and command-line errors: the --language given,
+    if it is available; otherwise English. Read before the command line is
+    parsed, so it applies wherever --language appears."""
+    language = option_value(argv, "--language")
+    return language if language in LANGUAGES else "en"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser(help_language(argv)).parse_args(argv)
+    language = help_language(argv)
+    args = parse_args(build_parser(language), argv, language)
     try:
         points = read_points(args.csv_file)
         print(

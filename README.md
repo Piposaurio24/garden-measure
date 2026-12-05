@@ -22,7 +22,8 @@ format), save them as a CSV in `data/field-tests/`, then run:
 python -m prototype.field_test data/field-tests/example-garden.csv
 ```
 Compare each side length with the tape and log the results in `docs/accuracy-log.csv`.
-Add `--language es` for the report, any errors and `--help` in Spanish.
+Add `--language es` for the report, any errors (including command-line mistakes)
+and `--help` in Spanish.
 
 ## Design and quote a garden
 Describe the garden in a site file (see `data/sample-sites/example-garden.json`;
@@ -34,8 +35,8 @@ It prints a summary with a pressure check per zone and writes `quote.pdf`, `plan
 `heads.csv` and `bom.csv` to `output/<site name>/`. Add `--semicolons` for CSVs that open
 directly in Excel set to Spanish. For a quote in Spanish (labels, `$ 1.234,50`,
 `04/12/2026`), set `"language": "es"` in the site file's `quote` section; both CSVs
-(column names, units and totals rows), the printed summary, error messages and `--help` (when given the site file) follow it too (errors
-fall back to English when the site file can't be read as JSON). Add `"cuit"` (check digit is
+(column names, units and totals rows), the printed summary, error messages, `--help` and command-line mistakes such as a missing `--prices` (when
+given the site file) follow it too (errors fall back to English when the site file can't be read as JSON). Add `"cuit"` (check digit is
 verified) and `"logo"` (PNG or JPG, path relative to the site file) there to put them in
 the quote header. Exit code 2 means a zone failed its check: fix the
 design before sending the quote.
