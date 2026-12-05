@@ -163,3 +163,67 @@ def test_missing_logo_is_named(tmp_path):
     data["quote"]["logo"] = "logo.png"
     with pytest.raises(ValueError, match="quote.logo: file not found"):
         read_site(write(tmp_path, data))
+
+
+# --- lawns given by their corners ---
+
+L_SHAPED = EXAMPLE.parent / "l-shaped-garden.json"
+L_CORNERS = [(0, 0), (10, 0), (10, 4), (4, 4), (4, 10), (0, 10)]
+
+
+def corners_json(points):
+    return [{"x_m": x, "y_m": y} for x, y in points]
+
+
+def test_rectangle_area_becomes_corners():
+    # Front lawn 10 x 4 at (0, 0): corners anticlockwise from (0, 0)
+    front = read_site(EXAMPLE).areas[0]
+    assert front.corners() == [(0, 0), (10, 0), (10, 4), (0, 4)]
+    assert front.rectangle == (0, 0, 10, 4)
+
+
+def test_reads_lawn_corners():
+    # data/sample-sites/l-shaped-garden.json: one lawn, the L A-F
+    (lawn,) = read_site(L_SHAPED).areas
+    assert lawn.name == "L lawn"
+    assert lawn.corners() == L_CORNERS
+    assert lawn.rectangle is None
+
+
+def test_corners_and_rectangle_together_is_an_error(tmp_path):
+    data = example_data()
+    data["areas"][0]["corners"] = corners_json(L_CORNERS)
+    with pytest.raises(ValueError, match=r"areas\[0\]: give either corners or x_m"):
+        read_site(write(tmp_path, data))
+
+
+def test_crossed_lawn_is_named(tmp_path):
+    # Side 1 (0,0)-(4,4) crosses side 3 (4,0)-(0,2)
+    data = example_data()
+    data["areas"] = [
+        {"name": "Bad", "corners": corners_json([(0, 0), (4, 4), (4, 0), (0, 2)])}
+    ]
+    with pytest.raises(ValueError, match=r"areas\[0\]\.corners: Sides 1 and 3 cross"):
+        read_site(write(tmp_path, data))
+
+
+def test_bad_corner_value_is_named(tmp_path):
+    data = example_data()
+    corners = corners_json(L_CORNERS)
+    corners[2]["y_m"] = "four"
+    data["areas"] = [{"name": "L", "corners": corners}]
+    with pytest.raises(
+        ValueError, match=r"areas\[0\]\.corners\[2\]\.y_m: expected a number"
+    ):
+        read_site(write(tmp_path, data))
+
+
+def test_lawn_by_corners_touching_a_rectangle_is_an_error(tmp_path):
+    # A triangle with a corner on the front lawn's top side (y = 4)
+    data = example_data()
+    data["areas"][1] = {
+        "name": "Bed corner",
+        "corners": corners_json([(6, 6), (8, 6), (7, 4)]),
+    }
+    with pytest.raises(ValueError, match="'Front lawn' and 'Bed corner' touch"):
+        read_site(write(tmp_path, data))

@@ -25,6 +25,24 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "A boundary needs at least 3 points, got {count}.",
         "es": "Un contorno necesita al menos 3 puntos; tiene {count}.",
     },
+    "polygon_repeated_corner": {
+        "en": "Corners {a} and {b} are at the same place; remove one of them.",
+        "es": "Las esquinas {a} y {b} están en el mismo lugar; quitar una de ellas.",
+    },
+    "polygon_no_area": {
+        "en": "The corners enclose no area: they lie on one straight line.",
+        "es": "Las esquinas no encierran ninguna superficie: están sobre una línea recta.",
+    },
+    "polygon_crosses_itself": {
+        "en": (
+            "Sides {a} and {b} cross or touch. List the corners in order around "
+            "the edge (side 1 runs from corner 1 to corner 2)."
+        ),
+        "es": (
+            "Los lados {a} y {b} se cruzan o se tocan. Listar las esquinas en orden "
+            "alrededor del borde (el lado 1 va de la esquina 1 a la 2)."
+        ),
+    },
     "plane_too_few": {
         "en": "A plane needs at least 3 points, got {count}.",
         "es": "Un plano necesita al menos 3 puntos; tiene {count}.",
@@ -231,6 +249,18 @@ MESSAGES: dict[str, dict[str, str]] = {
             "{zones}; estimar el caño para estas zonas."
         ),
     },
+    "plan_no_extent": {
+        "en": "The plan has no size: every point is at the same place.",
+        "es": "El plano no tiene tamaño: todos los puntos están en el mismo lugar.",
+    },
+    "plan_language": {
+        "en": "Plan language '{language}' is not available; use one of {options}.",
+        "es": "El idioma '{language}' no está disponible para el plano; usar uno de: {options}.",
+    },
+    "plan_zone_names": {
+        "en": "The plan got {names} lawn names for {zones} zones; give one per zone.",
+        "es": "El plano recibió {names} nombres de césped para {zones} zonas; indicar uno por zona.",
+    },
     # --- site files ---
     "json_invalid": {
         "en": "Not valid JSON: {detail} at line {line}, column {column}.",
@@ -243,6 +273,16 @@ MESSAGES: dict[str, dict[str, str]] = {
     "no_areas": {
         "en": "areas: needs at least one lawn area.",
         "es": "areas: necesita al menos un área de césped.",
+    },
+    "area_shape_both": {
+        "en": (
+            "{where}: give either corners or x_m, y_m, width_m and length_m "
+            "(a rectangle), not both."
+        ),
+        "es": (
+            "{where}: indicar corners o bien x_m, y_m, width_m y length_m "
+            "(un rectángulo), no ambos."
+        ),
     },
     "bad_date": {
         "en": "quote.issue_date: '{text}' is not a date like 2026-12-04.",
@@ -266,13 +306,13 @@ MESSAGES: dict[str, dict[str, str]] = {
     "areas_touch": {
         "en": (
             "areas: '{a}' and '{b}' touch or overlap. Heads would double up where "
-            "they meet: leave a gap (a path or bed) between them, or make them one "
-            "rectangle."
+            "they meet: leave a gap (a path or bed) between them, or describe them "
+            "as one lawn with corners."
         ),
         "es": (
             "areas: '{a}' y '{b}' se tocan o se superponen. Los aspersores quedarían "
             "duplicados donde se juntan: dejar un espacio (un camino o cantero) "
-            "entre ellas, o unirlas en un solo rectángulo."
+            "entre ellas, o describirlas como un solo césped con sus esquinas."
         ),
     },
     "file_not_object": {

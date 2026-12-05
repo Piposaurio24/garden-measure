@@ -12,9 +12,13 @@ Units are in the key names: metres, kPa, litres, seconds, L/min, mm.
                   bucket_litres and bucket_seconds (bucket test for the flow)
     head          the sprinkler model: name, radius_m, full_circle_flow_lpm,
                   required_kpa
-    areas         lawn rectangles to water, sides along x and y: name, x_m, y_m
-                  (the corner nearest the origin), width_m (along x),
-                  length_m (along y). Areas must not touch or overlap.
+    areas         lawns to water, each with a name and either
+                    - a rectangle with sides along x and y: x_m, y_m (the
+                      corner nearest the origin), width_m (along x), length_m
+                      (along y); or
+                    - any shape: corners, a list of x_m, y_m in order around
+                      its edge (like boundary, without z_m).
+                  Areas must not touch or overlap.
     pipe          inner_diameter_mm and c (Hazen-Williams roughness, e.g. 140
                   for PE/PVC)
     materials     price-list codes: head_code, valve_code, controller_code,
@@ -34,6 +38,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from prototype.geometry.measure import Point2D
+from prototype.geometry.polygon import check_simple_polygon, polygons_apart
 from prototype.irrigation.heads import HeadType
 from prototype.messages import InputError
 from prototype.quote.bom import DEFAULT_PIPE_WASTE_PERCENT, Materials
@@ -61,15 +67,18 @@ class WaterSource:
 
 @dataclass(frozen=True)
 class LawnArea:
-    name: str
-    x_m: float
-    y_m: float
-    width_m: float  # along x
-    length_m: float  # along y
+    """A lawn to water: its corners in order around the edge, in metres.
 
-    def corners(self) -> list[tuple[float, float]]:
-        x, y, w, h = self.x_m, self.y_m, self.width_m, self.length_m
-        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    rectangle is (x_m, y_m, width_m, length_m) when the lawn was given as a
+    rectangle with sides along x and y, and None when given by its corners.
+    """
+
+    name: str
+    corners_m: tuple[Point2D, ...]
+    rectangle: tuple[float, float, float, float] | None = None
+
+    def corners(self) -> list[Point2D]:
+        return list(self.corners_m)
 
 
 @dataclass(frozen=True)
@@ -132,16 +141,7 @@ def read_site(path: str | Path) -> Site:
         required_kpa=h.number("required_kpa", positive=True),
     )
 
-    areas = tuple(
-        LawnArea(
-            name=a.text("name", default=f"Area {i + 1}"),
-            x_m=a.number("x_m"),
-            y_m=a.number("y_m"),
-            width_m=a.number("width_m", positive=True),
-            length_m=a.number("length_m", positive=True),
-        )
-        for i, a in enumerate(root.items("areas"))
-    )
+    areas = tuple(_area(a, i) for i, a in enumerate(root.items("areas")))
     if not areas:
         raise InputError("no_areas")
     _require_apart(areas)
@@ -224,17 +224,36 @@ def _language(quote: "_Section") -> str:
     return language
 
 
+_RECTANGLE_KEYS = ("x_m", "y_m", "width_m", "length_m")
+
+
+def _area(a: "_Section", index: int) -> LawnArea:
+    """One lawn, given as a rectangle or by its corners."""
+    name = a.text("name", default=f"Area {index + 1}")
+    if not a.given("corners", default=None):
+        x, y = a.number("x_m"), a.number("y_m")
+        width = a.number("width_m", positive=True)
+        length = a.number("length_m", positive=True)
+        corners = ((x, y), (x + width, y), (x + width, y + length), (x, y + length))
+        return LawnArea(name, corners, rectangle=(x, y, width, length))
+
+    if any(key in a.data for key in _RECTANGLE_KEYS):
+        raise InputError("area_shape_both", where=a.path)
+    corners = tuple((c.number("x_m"), c.number("y_m")) for c in a.items("corners"))
+    try:
+        check_simple_polygon(corners)
+    except InputError as error:
+        raise InputError(
+            "field_error", where=f"{a.path}.corners", detail=error
+        ) from None
+    return LawnArea(name, corners)
+
+
 def _require_apart(areas: tuple[LawnArea, ...]) -> None:
-    """Touching or overlapping rectangles would put two heads on a shared edge."""
+    """Touching or overlapping lawns would put two heads on a shared edge."""
     for i, a in enumerate(areas):
         for b in areas[i + 1 :]:
-            apart = (
-                a.x_m + a.width_m < b.x_m
-                or b.x_m + b.width_m < a.x_m
-                or a.y_m + a.length_m < b.y_m
-                or b.y_m + b.length_m < a.y_m
-            )
-            if not apart:
+            if not polygons_apart(a.corners_m, b.corners_m):
                 raise InputError("areas_touch", a=a.name, b=b.name)
 
 

@@ -31,7 +31,10 @@ the format is documented in `prototype/site.py`), then run:
 ```powershell
 python -m prototype.run_site data/sample-sites/example-garden.json --prices data/price-lists/example-prices.csv
 ```
-It prints a summary with a pressure check per zone and writes `quote.pdf`, `plan.dxf`,
+Lawns are rectangles (`x_m`, `y_m`, `width_m`, `length_m`) or any shape, given by its
+`corners` in order around the edge (see `data/sample-sites/l-shaped-garden.json`).
+It prints a summary with a pressure check per zone and writes `quote.pdf` (with the
+plan drawn on its last page), `plan.svg` (opens in a browser), `plan.dxf` (for CAD),
 `heads.csv` and `bom.csv` to `output/<site name>/`. Add `--semicolons` for CSVs that open
 directly in Excel set to Spanish. For a quote in Spanish (labels, `$ 1.234,50`,
 `04/12/2026`), set `"language": "es"` in the site file's `quote` section; both CSVs

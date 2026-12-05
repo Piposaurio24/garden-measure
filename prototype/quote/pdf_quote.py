@@ -19,6 +19,7 @@ Text uses the PDF's built-in Helvetica font, which covers Latin-1: accents,
 ñ, º and ² work; characters outside it (for example €) raise a ValueError.
 """
 
+import io
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -199,10 +200,13 @@ def write_quote_pdf(
     bom: BillOfMaterials,
     totals: QuoteTotals,
     *,
+    plan_svg: str | None = None,
     compress: bool = True,
 ) -> Path:
     """Write the quote as an A4 PDF at path and return the path.
 
+    plan_svg: the design drawn as an SVG (export.svg_plan.plan_svg); if given,
+    it goes on a page of its own after the quote, scaled to fit the page.
     compress=False leaves the page text readable in the file, for tests.
     """
     labels = _labels(details.language)
@@ -219,6 +223,16 @@ def write_quote_pdf(
         _items(pdf, bom, details, labels, width)
         _totals(pdf, totals, details, width)
         _footer(pdf, details, labels, width)
+        if plan_svg is not None:
+            pdf.add_page()
+            pdf.image(
+                io.BytesIO(plan_svg.encode("utf-8")),
+                x=pdf.l_margin,
+                y=pdf.t_margin,
+                w=width,
+                h=pdf.eph,
+                keep_aspect_ratio=True,
+            )
     except FPDFUnicodeEncodingException as error:
         raise InputError("font_character", detail=str(error)) from None
 

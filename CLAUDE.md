@@ -12,10 +12,10 @@ The step-by-step build plan is in `docs/build-guide.md` (13 steps). Follow it in
 ## Layout
 | Path | Purpose |
 |---|---|
-| `prototype/geometry/` | Length, area, slope, plane fitting |
-| `prototype/irrigation/` | Sprinkler heads, zones, Hazen-Williams friction loss, pressure check |
+| `prototype/geometry/` | Length, area, slope, plane fitting, polygon tests (inside, corner angles, touching) |
+| `prototype/irrigation/` | Sprinkler heads (layout on rectangles and lawns of any shape), zones, Hazen-Williams friction loss, pressure check |
 | `prototype/quote/` | Price list loading, bill of materials, PDF quote |
-| `prototype/export/` | DXF and CSV export |
+| `prototype/export/` | DXF, SVG plan and CSV export |
 | `prototype/tests/` | Tests against hand-verified cases |
 | `data/sample-sites/` | Captured test gardens (JSON) |
 | `data/price-lists/` | Example price catalogs (CSV) |
@@ -24,7 +24,7 @@ The step-by-step build plan is in `docs/build-guide.md` (13 steps). Follow it in
 | `prototype/cli.py` | `--help` text and argparse's own error messages in English and Spanish for both commands; parse with `parse_args(parser, argv, language)` |
 | `prototype/messages.py` | Error messages in English and Spanish; raise `InputError(code, **values)` for bad input |
 | `prototype/site.py` | Reads and checks a site JSON file (format in its docstring) |
-| `prototype/run_site.py` | End to end: site file + price list -> design, pressure check, quote PDF, DXF, CSVs in `output/` |
+| `prototype/run_site.py` | End to end: site file + price list -> design, pressure check, quote PDF (plan on its last page), SVG plan, DXF, CSVs in `output/` |
 | `docs/accuracy-log.csv` | Field-test results: app measurement vs tape measure |
 | `app/` | Phone app (Stage 2) |
 

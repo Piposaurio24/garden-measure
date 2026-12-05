@@ -9,6 +9,7 @@ The PDF tests write the file uncompressed, where the built-in font stores each
 piece of text as a Latin-1 "(text) Tj" string that can be searched for.
 """
 
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -114,6 +115,27 @@ def test_pdf_contains_the_quote(tmp_path):
         "Includes trenching and backfill.",
     ]:
         assert has_text(path, text), text
+
+
+def page_count(path) -> int:
+    # Each page object is "/Type /Page"; the page list is "/Type /Pages"
+    return len(re.findall(rb"/Type /Page(?![a-z])", pdf_text(path)))
+
+
+def test_plan_goes_on_its_own_page(tmp_path):
+    svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' "
+        "viewBox='0 0 200 100'><rect x='10' y='10' width='50' height='20' "
+        "fill='#1f6fb2'/><text x='10' y='60' font-size='12'>Plano de riego</text>"
+        "</svg>"
+    )
+    without = write_quote_pdf(tmp_path / "a.pdf", DETAILS, BOM, TOTALS, compress=False)
+    with_plan = write_quote_pdf(
+        tmp_path / "b.pdf", DETAILS, BOM, TOTALS, plan_svg=svg, compress=False
+    )
+    assert page_count(without) == 1
+    assert page_count(with_plan) == 2
+    assert has_text(with_plan, "Plano de riego")
 
 
 def test_compressed_pdf_is_written(tmp_path):

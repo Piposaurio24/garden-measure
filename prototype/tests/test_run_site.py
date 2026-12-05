@@ -119,13 +119,16 @@ def test_main_writes_every_file(tmp_path, capsys):
     out = tmp_path / "out"
     code = main([str(SITE_FILE), "--prices", str(PRICES_FILE), "--out", str(out)])
     assert code == 0
-    for name in ("quote.pdf", "plan.dxf", "heads.csv", "bom.csv"):
+    for name in ("quote.pdf", "plan.svg", "plan.dxf", "heads.csv", "bom.csv"):
         assert (out / name).stat().st_size > 0, name
     assert (out / "quote.pdf").read_bytes().startswith(b"%PDF-")
     heads = (
         ezdxf.readfile(out / "plan.dxf").modelspace().query('CIRCLE[layer=="HEADS"]')
     )
     assert len(heads) == 10
+    assert (out / "plan.svg").read_text(encoding="utf-8").count(
+        "stroke='#ffffff'"
+    ) == 10
     assert "Quote total: $ 597.01" in capsys.readouterr().out
 
 
@@ -355,3 +358,35 @@ def test_unknown_site_language_error_is_english(tmp_path, capsys):
     # "pt" is not available, so the message about it is in English
     _code, err = run_with_site_text(tmp_path, capsys, site_text(quote__language="pt"))
     assert "quote.language: 'pt' is not available; use one of en, es." in err
+
+
+# --- data/sample-sites/l-shaped-garden.json: the same L as one lawn by corners ---
+# Heads, row by row, as worked in test_heads.test_layout_l_shaped_lawn:
+#   (0,0) 2.5, (5,0) 5, (10,0) 2.5, (4,4) 7.5, (7,4) 5, (10,4) 2.5, (0,5) 5,
+#   (4,7) 5, (0,10) 2.5, (4,10) 2.5 L/min: 10 heads, 40 L/min.
+# Zones within the 20 L/min supply, taking heads in that order:
+#   zone 1: 2.5 + 5 + 2.5 + 7.5 = 17.5 (adding 5 would make 22.5)
+#   zone 2: 5 + 2.5 + 5 + 5 + 2.5 = 20
+#   zone 3: the last head, 2.5
+# Watered area: the whole L, 64 m².
+
+L_SITE_FILE = ROOT / "data" / "sample-sites" / "l-shaped-garden.json"
+
+
+def test_l_shaped_lawn_by_corners():
+    design = design_site(read_site(L_SITE_FILE), read_price_list(PRICES_FILE))
+    assert design.watered_area_m2 == pytest.approx(64)
+    assert design.head_count == 10
+    assert [len(z.zone.heads) for z in design.zones] == [4, 5, 1]
+    assert [z.zone.flow_lpm for z in design.zones] == pytest.approx([17.5, 20, 2.5])
+    assert [z.area_name for z in design.zones] == ["L lawn"] * 3
+    assert design.all_zones_ok
+
+
+def test_l_shaped_site_writes_its_plan(tmp_path, capsys):
+    out = tmp_path / "out"
+    code = main([str(L_SITE_FILE), "--prices", str(PRICES_FILE), "--out", str(out)])
+    assert code == 0
+    plan = (out / "plan.svg").read_text(encoding="utf-8")
+    assert "Irrigation plan: L-shaped garden" in plan
+    assert "Zone 3: L lawn, 1 head, 2.5 L/min" in plan

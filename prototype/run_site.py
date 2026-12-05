@@ -8,7 +8,8 @@ Steps: measure the boundary, fit the ground plane, lay heads out on each lawn
 area, split each area's heads into zones within the bucket-test flow, estimate
 the pipe, check each zone's pressure and water speed, then price the design.
 
-Writes quote.pdf, plan.dxf, heads.csv and bom.csv to output/<site file name>/
+Writes quote.pdf (with the plan on its last page), plan.svg, plan.dxf,
+heads.csv and bom.csv to output/<site file name>/
 (or --out) and prints a summary. Exit code 0 if every zone passes its check,
 2 if any zone fails (the files are still written, marked by a warning), and
 1 if the site or price list cannot be read.
@@ -28,9 +29,10 @@ from pathlib import Path
 from prototype.cli import first_positional, help_text, make_parser, parse_args
 from prototype.export.csv_export import write_bom_csv, write_heads_csv
 from prototype.export.dxf_export import write_plan_dxf
+from prototype.export.svg_plan import plan_svg, write_plan_svg
 from prototype.geometry.measure import perimeter_m, polygon_area_m2
 from prototype.geometry.plane import Plane, fit_plane
-from prototype.irrigation.heads import layout_rectangle
+from prototype.irrigation.heads import layout_polygon, layout_rectangle
 from prototype.irrigation.pipe import PipeEstimate, ZonePipe, estimate_pipe
 from prototype.irrigation.pressure_check import RunCheck, check_run
 from prototype.irrigation.zones import Zone, bucket_test_flow_lpm, split_into_zones
@@ -92,9 +94,11 @@ def design_site(site: Site, price_list: PriceList) -> SiteDesign:
 
     area_zones: list[tuple[str, Zone]] = []
     for area in site.areas:
-        layout = layout_rectangle(
-            area.width_m, area.length_m, site.head, origin_m=(area.x_m, area.y_m)
-        )
+        if area.rectangle is not None:
+            x, y, width, length = area.rectangle
+            layout = layout_rectangle(width, length, site.head, origin_m=(x, y))
+        else:
+            layout = layout_polygon(area.corners_m, site.head)
         for zone in split_into_zones(layout.heads, supply_flow):
             area_zones.append((area.name, zone))
     zones = [zone for _, zone in area_zones]
@@ -144,14 +148,27 @@ def design_site(site: Site, price_list: PriceList) -> SiteDesign:
 def write_outputs(
     design: SiteDesign, out_dir: str | Path, delimiter: str = ","
 ) -> list[Path]:
-    """Write the quote PDF, plan DXF, head and bill-of-materials CSVs to out_dir."""
+    """Write the quote PDF (with the plan on its last page), the plan as SVG and
+    DXF, and the head and bill-of-materials CSVs to out_dir."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    site = design.site
     zones = [z.zone for z in design.zones]
+    plan = plan_svg(
+        site_name=site.name,
+        boundary_m=[(c.x_m, c.y_m) for c in site.boundary],
+        lawns=[(area.name, area.corners_m) for area in site.areas],
+        zones=zones,
+        zone_areas=[z.area_name for z in design.zones],
+        pipe=design.pipe,
+        source_m=(site.source.x_m, site.source.y_m),
+        language=site.quote.language,
+    )
     return [
         write_quote_pdf(
-            out / "quote.pdf", design.site.quote, design.bom, design.totals
+            out / "quote.pdf", site.quote, design.bom, design.totals, plan_svg=plan
         ),
+        write_plan_svg(out / "plan.svg", plan),
         write_plan_dxf(
             out / "plan.dxf",
             boundary_m=[(c.x_m, c.y_m) for c in design.site.boundary],
